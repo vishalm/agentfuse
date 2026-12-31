@@ -169,6 +169,22 @@ class ProxyTest(unittest.TestCase):
         self.assertAlmostEqual(af.price_of("gpt-4o-mini-2024", {"prompt_tokens": 1_000_000}, af.PRICES), 0.15)
         self.assertAlmostEqual(af.price_of("claude-opus-5-5", {"output_tokens": 1_000_000}, af.PRICES), 20)
 
+    def test_point_release_does_not_inherit_an_older_price(self):
+        self.assertEqual(af.price_of("gpt-5.9", {"input_tokens": 1_000_000}, af.PRICES), af.UNKNOWN_PRICE[0])
+        self.assertAlmostEqual(af.price_of("gpt-5.4-mini", {"output_tokens": 1_000_000}, af.PRICES), 4.5)
+
+    def test_azure_deployment_path_gets_every_guard(self):
+        path = "/openai/deployments/gpt-4o-mini/chat/completions?api-version=2025-04-01-preview"
+        body = {k: v for k, v in self.loop_history(2).items() if k != "model"}  # Azure needs no model in the body
+        Fake.replies.append(openai_reply(tool_calls=[("search", {"q": "x"})]))
+        self.assertEqual(self.call({**body, "user": "a@b.co"}, path=path, headers={"api-key": "k"})[0], 403)
+        self.assertEqual((Fake.seen[0]["path"], Fake.seen[0]["body"]["user"]), (path, "[EMAIL_1]"))
+        run = json.loads(self.get("/agentfuse/runs")[1])[0]
+        self.assertEqual((run["model"], run["killed"], run["calls"]), ("gpt-4o-mini", "loop", 1))
+        Fake.replies.append(sse(["[DONE]"]))
+        self.call({"messages": [], "stream": True}, path=path, run="s")
+        self.assertTrue(Fake.seen[1]["body"]["stream_options"]["include_usage"])
+
     def test_missing_usage_is_estimated(self):
         Fake.replies.append((200, "application/json", {"choices": [{"message": {"content": "x" * 400}}]}))
         self.call(self.chat("hi"))
@@ -381,13 +397,25 @@ class ProxyTest(unittest.TestCase):
         status, body = self.get("/agentfuse/runs/team%2Fa%20b/receipt")
         self.assertEqual(json.loads(body)["run"], "team/a b")
 
+    def test_events_feed_is_brief_and_runs_say_where_they_stopped(self):
+        Fake.replies.append(openai_reply(tool_calls=[("search", {"q": "x"})]))
+        self.call({**self.loop_history(2), "user": "a@b.co"})
+        feed = json.loads(self.get("/agentfuse/events")[1])
+        self.assertEqual([e["kind"] for e in feed], ["blocked", "call"])  # newest first
+        self.assertEqual((feed[0]["reason"], feed[1]["tools"], feed[1]["redacted"]), ("loop", ["search"], ["EMAIL"]))
+        self.assertFalse({"request", "response"} & feed[1].keys())
+        run = json.loads(self.get("/agentfuse/runs")[1])[0]
+        self.assertEqual((run["killed"], run["last_block"], run["model"], run["redacted"]),
+                         ("loop", "loop", "gpt-4o-mini", ["EMAIL"]))
+        self.assertEqual(json.loads(self.get("/agentfuse/stats")[1])["max_usd_per_run"], 1.0)
+
     def test_orphaned_approvals_are_hidden(self):
         self.px.store.q("INSERT INTO approvals VALUES ('old','r','[]','pending',?,NULL,NULL)", time.time() - 60)
         self.px.store.q("INSERT INTO approvals VALUES ('new','r','[]','pending',?,NULL,NULL)", time.time())
         self.assertEqual([a["id"] for a in json.loads(self.get("/agentfuse/approvals")[1])], ["new"])
 
     def test_list_endpoints_need_token(self):
-        for path in ("/agentfuse/runs", "/agentfuse/approvals"):
+        for path in ("/agentfuse/runs", "/agentfuse/approvals", "/agentfuse/events"):
             self.assertEqual(self.get(path, token="nope")[0], 401)
 
     # ------------------------------------------------------- pass-through

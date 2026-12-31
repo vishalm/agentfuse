@@ -42,6 +42,7 @@ PRICES = {
     "claude-opus-5-5": (4, 20), "claude-opus-5": (5, 25), "claude-opus-4": (5, 25),
     "claude-sonnet-5": (2, 10), "claude-sonnet-4": (3, 15),
     "claude-haiku-5-5": (0.1, 0.5), "claude-haiku-4-5": (1, 5),
+    "gpt-5.4": (2.5, 15), "gpt-5.4-mini": (0.75, 4.5), "gpt-5.4-nano": (0.2, 1.25),
     "gpt-5": (1.25, 10), "gpt-5-mini": (0.25, 2), "gpt-5-nano": (0.05, 0.4),
     "gpt-4.1": (2, 8), "gpt-4.1-mini": (0.4, 1.6), "gpt-4.1-nano": (0.1, 0.4),
     "gpt-4o": (2.5, 10), "gpt-4o-mini": (0.15, 0.6), "o3": (2, 8), "o4-mini": (1.1, 4.4),
@@ -616,7 +617,8 @@ def inspect(raw: bytes, sse: bool) -> tuple[list[tuple[str, str]], dict]:
 
 
 def price_of(model: str, usage: dict, prices: dict) -> float:
-    best = max((k for k in prices if model.startswith(k)), key=len, default=None)
+    # "gpt-5" must not price "gpt-5.9": a point release is a different model, so it counts as unknown.
+    best = max((k for k in prices if model.startswith(k) and model[len(k):len(k) + 1] != "."), key=len, default=None)
     pin, pout = prices[best] if best else UNKNOWN_PRICE
     tin = (usage.get("prompt_tokens") or usage.get("input_tokens", 0)) \
         + 1.25 * usage.get("cache_creation_input_tokens", 0) + 0.1 * usage.get("cache_read_input_tokens", 0)
@@ -640,6 +642,7 @@ class Store:
     def __init__(self, path: str) -> None:
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.lock = threading.Lock()
+        self.briefs: dict[int, dict] = {}
         with self.lock:
             self.db.executescript("""
                 PRAGMA journal_mode=WAL;
@@ -711,12 +714,37 @@ class Store:
                 "chain_intact": self.verify_chain(),
                 "killed_runs": [{"run": r, "reason": k, "spent_usd": s} for r, k, s in killed]}
 
+    def brief(self, seq: int | None) -> dict:
+        """One event without its request and response. Cached: events never change once written."""
+        if seq is None:
+            return {}
+        if seq not in self.briefs:
+            run, ts, kind, detail = self.q("SELECT run, ts, kind, detail FROM events WHERE seq=?", seq)[0]
+            d = json.loads(detail)
+            if len(self.briefs) > 5000:
+                self.briefs.clear()
+            self.briefs[seq] = {"seq": seq, "run": run, "ts": ts, "kind": kind,
+                                "tools": [c["tool"] for c in d.get("tool_calls") or []],
+                                **{k: d.get(k) for k in ("model", "status", "usd", "decision", "redacted",
+                                                         "unscanned", "reason", "message")}}
+        return self.briefs[seq]
+
+    def events(self) -> list:
+        return [self.brief(seq) for seq, in self.q("SELECT seq FROM events ORDER BY seq DESC LIMIT 60")]
+
     def runs(self) -> list:
         rows = self.q("SELECT r.id, r.spent, r.calls, r.blocked_calls, r.saved, r.killed,"
-                      " (SELECT MAX(ts) FROM events e WHERE e.run = r.id) AS last"
+                      " (SELECT MAX(seq) FROM events e WHERE e.run = r.id) AS last,"
+                      " (SELECT MAX(seq) FROM events e WHERE e.run = r.id AND e.kind = 'call')"
                       " FROM runs r ORDER BY last DESC LIMIT 200")
-        return [dict(zip(("run", "spent_usd", "calls", "blocked_calls", "saved_usd", "killed", "last_ts"), r))
-                for r in rows]
+        out = []
+        for run, spent, calls, blocked, saved, killed, last, last_call in rows:
+            ev, call = self.brief(last), self.brief(last_call)
+            out.append({"run": run, "spent_usd": spent, "calls": calls, "blocked_calls": blocked, "saved_usd": saved,
+                        "killed": killed, "last_ts": ev.get("ts"), "last_seq": last, "last_block": ev.get("reason"),
+                        "model": call.get("model"), "redacted": call.get("redacted") or [],
+                        "unscanned": call.get("unscanned") or []})
+        return out
 
     def pending(self, max_age: float = float("inf")) -> list:
         # Older rows have no waiter left (timed out, or the process restarted mid-wait).
@@ -811,8 +839,10 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/agentfuse/approve/"):
             return self.approval_page(path.rsplit("/", 1)[1])
         live = lambda: self.store.pending(self.cfg.approval_timeout)  # noqa: E731
-        admin = {"/agentfuse/stats": lambda: {**self.store.stats(), "pending_approvals": len(live())},
-                 "/agentfuse/runs": self.store.runs, "/agentfuse/approvals": live}
+        admin = {"/agentfuse/stats": lambda: {**self.store.stats(), "pending_approvals": len(live()),
+                                                "max_usd_per_run": self.cfg.max_usd_per_run},
+                 "/agentfuse/runs": self.store.runs, "/agentfuse/events": self.store.events,
+                 "/agentfuse/approvals": live}
         if path in admin or (path.startswith("/agentfuse/runs/") and path.endswith("/receipt")):
             if self.admin_ok():
                 run = unquote(path[len("/agentfuse/runs/"):-len("/receipt")]) if path not in admin else None
@@ -891,13 +921,16 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw) if raw else None
         except ValueError:
             body = None
-        if not isinstance(body, dict) or "model" not in body:  # models list, batches, files, etc.
+        # Azure OpenAI names the deployment in the path, and there it wins over anything in the body.
+        azure = re.search(r"/openai/deployments/([^/?]+)/", self.path)
+        model = unquote(azure[1]) if azure else body.get("model") if isinstance(body, dict) else None
+        if not isinstance(body, dict) or not model:  # models list, batches, files, etc.
             return self.relay(upstream, raw, body)
 
         msgs = body.get("messages") or body.get("input")
         first = msgs[:1] if isinstance(msgs, list) else msgs
         run = self.headers.get("X-AgentFuse-Run") or "auto-" + hashlib.sha256(
-            json.dumps([body.get("model"), body.get("system"), first], sort_keys=True, default=str).encode()
+            json.dumps([model, body.get("system"), first], sort_keys=True, default=str).encode()
         ).hexdigest()[:16]
         state = store.run(run)
 
@@ -921,7 +954,7 @@ class Handler(BaseHTTPRequestHandler):
 
         # 2. forward
         stream = bool(body.get("stream"))
-        if stream and not anthropic and self.path.startswith("/v1/chat/completions"):
+        if stream and not anthropic and "/chat/completions" in self.path:
             body.setdefault("stream_options", {})["include_usage"] = True  # needed to meter streams
         declared = {t.get("name") or (t.get("function") or {}).get("name") for t in body.get("tools") or []}
         buffer = not stream or bool(declared & cfg.gated_tools)
@@ -964,7 +997,7 @@ class Handler(BaseHTTPRequestHandler):
         estimated = status < 400 and not usage
         if estimated:  # fail safe: no usage reported means we estimate, never assume free
             usage = {"input_tokens": len(data) // 4, "output_tokens": len(out) // 4}
-        usd = price_of(body["model"], usage, cfg.prices) if status < 400 else 0.0
+        usd = price_of(model, usage, cfg.prices) if status < 400 else 0.0
         spent = store.charge(run, usd)
         decision = "allowed"
         if spent >= cfg.max_usd_per_run:
@@ -987,11 +1020,11 @@ class Handler(BaseHTTPRequestHandler):
         kept = body if cfg.sanitize else safe.body(body)
         reply = safe.body([fold_stream(out) if sse else out.decode("utf-8", errors="replace"),
                            [{"tool": nm, "arguments": a} for nm, a in calls]])
-        store.record(run, "call", path=self.path, model=body["model"], status=status, usd=round(usd, 6),
+        store.record(run, "call", path=self.path, model=model, status=status, usd=round(usd, 6),
                      spent=round(spent, 6), usage=usage, usage_estimated=estimated, decision=decision,
                      tool_calls=[{"tool": c["tool"], "args": c["arguments"]} for c in reply[1]], redacted=redacted,
                      unscanned=unscanned, request=kept, response=reply[0])
-        log("call", run=run, model=body["model"], status=status, usd=round(usd, 6),
+        log("call", run=run, model=model, status=status, usd=round(usd, 6),
             spent=round(spent, 6), decision=decision, redacted=red.counts, unscanned=unscanned)
 
         if not buffer and status < 400:
@@ -1009,7 +1042,7 @@ class Handler(BaseHTTPRequestHandler):
         """A fresh redactor, or the one from the server-side conversation this request continues."""
         cfg, body = self.cfg, body if isinstance(body, dict) else {}
         conv = body.get("conversation")
-        in_path = re.match(r"/v1/(?:responses|conversations)/(\w+)", self.path)
+        in_path = re.search(r"/v1/(?:responses|conversations)/(\w+)", self.path)
         ref = body.get("previous_response_id") or (conv.get("id") if isinstance(conv, dict) else conv) \
             or (in_path and in_path[1])
         if not ref:
@@ -1021,7 +1054,7 @@ class Handler(BaseHTTPRequestHandler):
         return known.fork() if known else Redactor(cfg.patterns, cfg.allow, base=1000 + secrets.randbelow(10 ** 6))
 
     def remember(self, red: Redactor, out: bytes) -> None:
-        if not re.match(r"/v1/(?:responses|conversations)\b", self.path):
+        if not re.search(r"/(?:responses|conversations)\b", self.path):
             return
         with self.server.vault_lock:  # in memory only: originals are never written to disk
             for ref in set(re.findall(rb'"id"\s*:\s*"((?:resp|conv)_\w+)"', out)):
