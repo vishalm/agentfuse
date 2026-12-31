@@ -1,0 +1,26 @@
+services:
+  agentfuse:
+    build: { context: ., target: base }
+    ports: ["${PORT:-8787}:8787"]
+    env_file: { path: .env, required: false }
+    environment:
+      AGENTFUSE_MAX_USD_PER_RUN: ${AGENTFUSE_MAX_USD_PER_RUN:-5}
+      AGENTFUSE_LOOP_LIMIT: ${AGENTFUSE_LOOP_LIMIT:-3}
+      AGENTFUSE_GATED_TOOLS: ${AGENTFUSE_GATED_TOOLS:-}
+      AGENTFUSE_PUBLIC_URL: ${AGENTFUSE_PUBLIC_URL:-http://localhost:8787}
+      # Bootstrap value only. The proxy logs a loud warning until you replace it in .env.
+      AGENTFUSE_ADMIN_TOKEN: ${AGENTFUSE_ADMIN_TOKEN:-change-me-admin-token}
+    volumes: ["agentfuse-data:/data"]
+    restart: unless-stopped
+
+  dev:
+    profiles: [dev]
+    build: { context: ., target: dev }
+    ports: ["${PORT:-8787}:8787"]
+    env_file: { path: .env, required: false }
+    environment:
+      AGENTFUSE_ADMIN_TOKEN: ${AGENTFUSE_ADMIN_TOKEN:-change-me-admin-token}
+    volumes: ["./agentfuse.py:/app/agentfuse.py:ro", "agentfuse-data:/data"]
+
+volumes:
+  agentfuse-data:
