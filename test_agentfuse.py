@@ -409,13 +409,39 @@ class ProxyTest(unittest.TestCase):
                          ("loop", "loop", "gpt-4o-mini", ["EMAIL"]))
         self.assertEqual(json.loads(self.get("/agentfuse/stats")[1])["max_usd_per_run"], 1.0)
 
+    def test_kpis_count_each_request_once(self):
+        def kpis(q="days=1"):
+            return json.loads(self.get("/agentfuse/kpis?" + q)[1])
+        self.assertEqual((kpis()["requests"], kpis("days=0")["spent_usd"], kpis("days=x&tz=z")["stopped"]), (0, 0, 0))
+        Fake.replies += [openai_reply(usage=(10_000_000, 0)),                      # $1.50, over the $1 cap
+                         openai_reply(tool_calls=[("search", {"q": "x"})]),       # paid for, then stopped as a loop
+                         openai_reply(tool_calls=[("issue_refund", {"a": 1})])]   # denied by a person
+        self.call(self.chat("mail a@b.co"), run="big")
+        self.call(self.chat("mail a@b.co"), run="big")                             # stopped before the provider
+        self.call(self.loop_history(2), run="loop")
+        self.decide_when_pending("deny")
+        self.call(self.chat("refund"), run="refund")
+        k = kpis("days=1&tz=240")
+        self.assertEqual((k["requests"], k["stopped"], k["masked"], k["runs"]), (4, 3, 1, 3))
+        self.assertEqual(k["reasons"], {"budget": 1, "loop": 1, "approval_denied": 1})
+        self.assertEqual(k["kinds"], {"EMAIL": 1})
+        self.assertAlmostEqual(k["avoided_usd"], 1.5)  # only the call that was never made
+        self.assertAlmostEqual(k["spent_usd"], sum(k["models"].values()))
+        self.assertAlmostEqual(k["spent_usd"], sum(b["usd"] for b in k["series"]))
+        self.assertEqual(sum(b["allowed"] + b["stopped"] for b in k["series"]), k["requests"])
+        self.assertEqual((len(k["series"]), k["approvals"]["denied"], k["before"]), (24, 1, None))
+        # a day later the same events are the previous period
+        later = self.px.store.kpis(1, now=time.time() + 86400)
+        self.assertEqual((later["requests"], later["before"]["requests"]), (0, 4))
+        self.assertEqual(self.px.store.kpis(0, now=time.time() + 90 * 86400)["requests"], 4)
+
     def test_orphaned_approvals_are_hidden(self):
         self.px.store.q("INSERT INTO approvals VALUES ('old','r','[]','pending',?,NULL,NULL)", time.time() - 60)
         self.px.store.q("INSERT INTO approvals VALUES ('new','r','[]','pending',?,NULL,NULL)", time.time())
         self.assertEqual([a["id"] for a in json.loads(self.get("/agentfuse/approvals")[1])], ["new"])
 
     def test_list_endpoints_need_token(self):
-        for path in ("/agentfuse/runs", "/agentfuse/approvals", "/agentfuse/events"):
+        for path in ("/agentfuse/runs", "/agentfuse/approvals", "/agentfuse/events", "/agentfuse/kpis"):
             self.assertEqual(self.get(path, token="nope")[0], 401)
 
     # ------------------------------------------------------- pass-through

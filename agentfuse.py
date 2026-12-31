@@ -652,6 +652,7 @@ class Store:
                 CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, run TEXT NOT NULL, ts REAL NOT NULL,
                     kind TEXT NOT NULL, detail TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS events_run ON events(run);
+                CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
                 CREATE TABLE IF NOT EXISTS approvals(id TEXT PRIMARY KEY, run TEXT NOT NULL, calls TEXT NOT NULL,
                     status TEXT NOT NULL, ts REAL NOT NULL, decided_ts REAL, decided_by TEXT);
             """)
@@ -721,7 +722,7 @@ class Store:
         if seq not in self.briefs:
             run, ts, kind, detail = self.q("SELECT run, ts, kind, detail FROM events WHERE seq=?", seq)[0]
             d = json.loads(detail)
-            if len(self.briefs) > 5000:
+            if len(self.briefs) > KPI_EVENTS + 5000:
                 self.briefs.clear()
             self.briefs[seq] = {"seq": seq, "run": run, "ts": ts, "kind": kind,
                                 "tools": [c["tool"] for c in d.get("tool_calls") or []],
@@ -745,6 +746,62 @@ class Store:
                         "model": call.get("model"), "redacted": call.get("redacted") or [],
                         "unscanned": call.get("unscanned") or []})
         return out
+
+    def kpis(self, days: int, tz_minutes: int = 0, now: float | None = None) -> dict:
+        """Business figures for the last `days` days (0 = everything), next to the period before it."""
+        now, tz = now or time.time(), tz_minutes * 60
+        first = self.q("SELECT MIN(ts) FROM events")[0][0] or now
+        size = 3600 if days == 1 else 86400 if days or now - first < 60 * 86400 else 7 * 86400
+        last = (now + tz) // size * size - tz  # start of the current hour or day on the viewer's clock
+        n = {1: 24}.get(days, days) or int((last - first) // size) + 2
+        start, span = last - (n - 1) * size, n * size
+        # ponytail: reads events one by one (cached). Past KPI_EVENTS in a period, keep a daily summary table instead.
+        seqs = self.q("SELECT seq FROM events WHERE ts >= ? ORDER BY seq DESC LIMIT ?", start - span, KPI_EVENTS)
+        events = [self.brief(seq) for seq, in reversed(seqs)]
+        average = {r: spent / calls for r, spent, calls in self.q("SELECT id, spent, calls FROM runs WHERE calls > 0")}
+        decided = self.q("SELECT status, ts, decided_ts FROM approvals WHERE status != 'pending' AND ts >= ?", start)
+        waits = sorted(d - t for s, t, d in decided if s in ("approved", "denied"))
+
+        def tally(lo: float, hi: float) -> dict:
+            t = {"requests": 0, "stopped": 0, "spent_usd": 0.0, "avoided_usd": 0.0, "masked": 0, "unscanned": 0,
+                 "errors": 0, "reasons": {}, "models": {}, "kinds": {}}
+            series = [{"ts": start + i * size, "allowed": 0, "stopped": 0, "usd": 0.0} for i in range(n)]
+            runs, held = set(), set()
+            for e in events:
+                if not lo <= e["ts"] <= hi:
+                    continue
+                runs.add(e["run"])
+                slot = series[min(n - 1, int((e["ts"] - lo) // size))]
+                if e["kind"] == "call":
+                    t["requests"] += 1
+                    t["spent_usd"] += e["usd"] or 0
+                    t["masked"] += bool(e["redacted"])
+                    t["unscanned"] += bool(e["unscanned"])
+                    t["errors"] += (e["status"] or 0) >= 400
+                    slot["usd"] += e["usd"] or 0
+                    t["models"][e["model"]] = t["models"].get(e["model"], 0) + (e["usd"] or 0)
+                    for k in e["redacted"] or []:
+                        t["kinds"][k] = t["kinds"].get(k, 0) + 1
+                    if e["decision"] == "allowed":
+                        slot["allowed"] += 1
+                    else:
+                        held.add(e["run"])  # its "blocked" event follows: one request, already paid for
+                elif e["kind"] == "blocked":
+                    t["stopped"] += 1
+                    slot["stopped"] += 1
+                    t["reasons"][e["reason"]] = t["reasons"].get(e["reason"], 0) + 1
+                    if e["run"] in held:
+                        held.discard(e["run"])
+                    else:  # never reached the provider
+                        t["requests"] += 1
+                        t["avoided_usd"] += average.get(e["run"], 0)
+            return {**t, "runs": len(runs), "series": series}
+
+        before = tally(start - span, now - span) if days and first < start else None
+        return {"from": start, "bucket": size, "capped": len(seqs) == KPI_EVENTS, **tally(start, now),
+                "before": before and {k: before[k] for k in ("requests", "stopped", "spent_usd", "masked")},
+                "approvals": {**{s: sum(d[0] == s for d in decided) for s in ("approved", "denied", "expired")},
+                              "median_wait_s": waits[len(waits) // 2] if waits else None}}
 
     def pending(self, max_age: float = float("inf")) -> list:
         # Older rows have no waiter left (timed out, or the process restarted mid-wait).
@@ -842,13 +899,18 @@ class Handler(BaseHTTPRequestHandler):
         admin = {"/agentfuse/stats": lambda: {**self.store.stats(), "pending_approvals": len(live()),
                                                 "max_usd_per_run": self.cfg.max_usd_per_run},
                  "/agentfuse/runs": self.store.runs, "/agentfuse/events": self.store.events,
-                 "/agentfuse/approvals": live}
+                 "/agentfuse/approvals": live, "/agentfuse/kpis": self.kpis}
         if path in admin or (path.startswith("/agentfuse/runs/") and path.endswith("/receipt")):
             if self.admin_ok():
                 run = unquote(path[len("/agentfuse/runs/"):-len("/receipt")]) if path not in admin else None
                 self.send_json(200, admin[path]() if run is None else self.store.receipt(run))
             return
         self.proxy()
+
+    def kpis(self) -> dict:
+        q = parse_qs(self.path.partition("?")[2])
+        num = lambda k: int(q[k][0]) if re.fullmatch(r"-?\d{1,4}", q.get(k, [""])[0]) else 0  # noqa: E731
+        return self.store.kpis(min(max(num("days"), 0), 90), min(max(num("tz"), -840), 840))
 
     def do_POST(self):
         path = self.path.split("?")[0]
@@ -1102,6 +1164,7 @@ class Handler(BaseHTTPRequestHandler):
                   [(k, v) for k, v in resp.headers.items() if k.lower() not in HOP_HEADERS | {"content-type"}])
 
 
+KPI_EVENTS = 20_000  # most events one dashboard period will read
 VAULT_SIZE = 10_000  # server-side conversations whose originals are kept in memory
 DASHBOARD = (Path(__file__).with_name("dashboard.html")).read_bytes()
 
