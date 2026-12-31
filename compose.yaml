@@ -2,7 +2,7 @@ services:
   agentfuse:
     build: { context: ., target: base }
     ports: ["${PORT:-8787}:8787"]
-    env_file: { path: .env, required: false }
+    env_file: [{ path: .env, required: false }]
     environment:
       AGENTFUSE_MAX_USD_PER_RUN: ${AGENTFUSE_MAX_USD_PER_RUN:-5}
       AGENTFUSE_LOOP_LIMIT: ${AGENTFUSE_LOOP_LIMIT:-3}
@@ -17,10 +17,10 @@ services:
     profiles: [dev]
     build: { context: ., target: dev }
     ports: ["${PORT:-8787}:8787"]
-    env_file: { path: .env, required: false }
+    env_file: [{ path: .env, required: false }]
     environment:
       AGENTFUSE_ADMIN_TOKEN: ${AGENTFUSE_ADMIN_TOKEN:-change-me-admin-token}
-    volumes: ["./agentfuse.py:/app/agentfuse.py:ro", "agentfuse-data:/data"]
+    volumes: ["./agentfuse.py:/app/agentfuse.py:ro", "./dashboard.html:/app/dashboard.html:ro", "agentfuse-data:/data"]
 
 volumes:
   agentfuse-data:
