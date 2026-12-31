@@ -1,30 +1,35 @@
 """AgentFuse: a zero-dependency fuse between your AI agent and the LLM API.
 
 Point your OpenAI or Anthropic SDK's base URL at this proxy and every call gets:
-  1. PII sanitizer   - emails, cards, IBANs, phones, IDs, secrets are replaced with
-                       placeholders before leaving your network, restored on the way back.
+  1. PII sanitizer   - personal data and credentials are replaced with placeholders before
+                       leaving your network, restored on the way back (streams included).
   2. Budget kill     - a run is cut off once it spends more than AGENTFUSE_MAX_USD_PER_RUN.
   3. Loop kill       - a run is cut off when the model repeats the same tool call N times.
   4. Approval gate   - calls to tools in AGENTFUSE_GATED_TOOLS pause until a human approves.
   5. Receipts        - every call is written to a hash-chained SQLite log.
 
 Stdlib only. Run: python agentfuse.py
+Sanitize a file or pipe instead: python agentfuse.py scan < input.txt
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import hmac
 import html
+import ipaddress
 import json
 import os
 import re
 import secrets
 import signal
 import sqlite3
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -65,6 +70,10 @@ class Config:
     db_path: str = "agentfuse.db"
     admin_token: str = ""
     sanitize: bool = True
+    patterns: tuple = ()                     # extra (kind, compiled regex, None) detectors
+    allow: re.Pattern | None = None          # values matching this are never masked
+    block_kinds: frozenset = frozenset()     # refuse the request instead of masking
+    block_unscanned: bool = False            # refuse images, files and other content we cannot read
     prices: dict = field(default_factory=lambda: dict(PRICES))
 
     @classmethod
@@ -84,88 +93,448 @@ class Config:
             db_path=e("DB", cls.db_path),
             admin_token=e("ADMIN_TOKEN", ""),
             sanitize=e("SANITIZE", "on").lower() not in ("off", "0", "false", "no"),
+            patterns=compile_patterns(json.loads(e("PATTERNS", "{}"))),
+            allow=re.compile(e("ALLOW", "")) if e("ALLOW", "") else None,
+            block_kinds=known_kinds(e("BLOCK_KINDS", ""), json.loads(e("PATTERNS", "{}"))),
+            block_unscanned=e("BLOCK_UNSCANNED", "off").lower() in ("on", "1", "true", "yes"),
             prices=prices,
         )
 
 
+def compile_patterns(spec: dict) -> tuple:
+    for kind, rx in spec.items():
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,30}", kind):
+            raise ValueError(f"AGENTFUSE_PATTERNS: kind {kind!r} must be UPPER_SNAKE_CASE, 31 characters at most")
+        if re.compile(rx).match(""):
+            raise ValueError(f"AGENTFUSE_PATTERNS: {kind} matches empty text")
+    return tuple((kind, re.compile(rx), None) for kind, rx in spec.items())
+
+
+def known_kinds(names: str, custom: dict) -> frozenset:
+    # A typo here would silently let the data through, so refuse to start instead.
+    kinds = frozenset(k.strip().upper() for k in names.split(",") if k.strip())
+    unknown = kinds - {k for k, _, _ in PII} - set(FIELD_KINDS.values()) - set(custom)
+    if unknown:
+        raise ValueError(f"AGENTFUSE_BLOCK_KINDS: unknown kind {', '.join(sorted(unknown))}")
+    return kinds
+
+
 # ---------------------------------------------------------------- sanitizer
+# A check takes the matched text and returns the part that is really sensitive ("" = not PII).
 
-def _luhn(s: str) -> bool:
-    digits = [int(c) for c in s if c.isdigit()]
-    total = 0
-    for i, d in enumerate(reversed(digits)):
-        if i % 2:
-            d = d * 2 - 9 if d > 4 else d * 2
-        total += d
-    return 13 <= len(digits) <= 19 and digits[0] in (2, 3, 4, 5, 6) and total % 10 == 0  # real networks start 2-6
+SEP = r"[ .\-\u00a0\u2010-\u2015]{0,2}"  # what people and PDFs put between digit groups
+CARD_NETWORKS = re.compile(r"4(?:\d{12}|\d{15}|\d{18})|5[1-5]\d{14}|2[2-7]\d{14}|3[47]\d{13}|3[0689]\d{12}"
+                           r"|35\d{14}|6\d{15,18}|5[06-8]\d{14}")
 
 
-def _iban(s: str) -> bool:
-    s = s.replace(" ", "")
-    n = "".join(str(int(c, 36)) for c in s[4:] + s[:4])
-    return int(n) % 97 == 1
+def _digits(s: str) -> str:
+    return "".join(str(int(c)) for c in s if c.isdecimal())
 
 
-# Order matters: specific patterns run before generic ones.
+def _card(v: str) -> str:
+    # Longest valid prefix, so "4111 1111 1111 1111 12/27" does not hide the card behind its expiry.
+    for end in range(len(v), 12, -1):
+        if not v[end - 1].isdecimal() or v[end:end + 1].isdecimal():
+            continue
+        d = _digits(v[:end])
+        total = sum(sum(divmod(int(c) * 2, 10)) if i % 2 else int(c) for i, c in enumerate(reversed(d)))
+        if CARD_NETWORKS.fullmatch(d) and total % 10 == 0:
+            return v[:end]
+    return ""
+
+
+def _iban(v: str) -> str:
+    for end in range(len(v), 14, -1):
+        if v[end - 1] == " " or v[end:end + 1].isalnum():
+            continue
+        s = v[:end].replace(" ", "")
+        if 15 <= len(s) <= 34 and int("".join(str(int(c, 36)) for c in s[4:] + s[:4])) % 97 == 1:
+            return v[:end]
+    return ""
+
+
+VERHOEFF_D = ["0123456789", "1234067895", "2340178956", "3401289567", "4012395678",
+              "5987604321", "6598710432", "7659821043", "8765932104", "9876543210"]
+VERHOEFF_P = ["0123456789", "1576283094", "5803796142", "8916043527", "9453126870", "4286573901",
+              "2793806415", "7046913258"]
+
+
+def _aadhaar(v: str) -> str:
+    c = 0
+    for i, d in enumerate(reversed(_digits(v))):
+        c = int(VERHOEFF_D[c][int(VERHOEFF_P[i % 8][int(d)])])
+    return v if c == 0 else ""
+
+
+def _ip(v: str) -> str:
+    try:
+        ip = ipaddress.ip_address(v)
+    except ValueError:
+        return ""
+    return "" if ip.is_loopback or ip.is_unspecified else v
+
+
+def _phone(v: str) -> str:
+    return v if 7 <= len(_digits(v)) <= 15 else ""
+
+
+def _has_digit(v: str) -> str:
+    return v if any(c.isdigit() for c in v) else ""
+
+
+def _credential(v: str) -> str:
+    # Skip code and templates: ${VAR}, {{ var }}, <your-key>, os.environ[...], get_secret(...)
+    v = v.rstrip(".)")
+    if re.match(r"\$[{(A-Z_]|[{<]|[A-Za-z_][\w.]*[(\[]", v):
+        return ""
+    return v if re.search(r"[\d!@#$%^&*]", v) else ""
+
+
+def _quoted_credential(v: str) -> str:
+    return "" if re.match(r"\$[{(]|\{\{|<", v) or (" " in v and not _has_digit(v)) else v
+
+
+def _labelled(labels: str, value: str) -> str:
+    """'<label>: <value>', case-insensitive label, value in the last group."""
+    return (rf"(?i:(?<![^\W_])(?:{labels}))(?:[ _]?(?i:number|num|no|code)\b\.?)?[\"']?[ \t]*"
+            rf"(?:[:=#]|(?:is|was)\b)?[ \t]*[\"']?({value})")
+
+
+NAME_WORD = r"(?:[A-Z]\.|[^\W\d_a-z][\w'\u2019-]*)"
+NAME = rf"{NAME_WORD}(?:[ ]{NAME_WORD}){{0,3}}"
+DATE = (r"\d{1,4}[-/. ]\d{1,2}[-/. ]\d{1,4}|\d{1,2}(?:st|nd|rd|th)?[ -][A-Za-z]{3,9}\.?,?[ -]\d{2,4}"
+        r"|[A-Za-z]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4}")
+CRED_LABEL = (r"(?i:(?<![^\W_])(?:password|passwd|pwd|passphrase|secret|api[ _-]?key|account[ _-]?key"
+              r"|(?:access|auth|refresh|bearer|session)[ _-]?token|(?:secret[ _-]?)?access[ _-]?key"
+              r"|(?:client|app)[ _-]?secret|(?:secret|private|encryption)[ _-]?key))[\"']?")
+
+# Order matters: specific patterns run before generic ones. If a pattern has a group, only the group is masked.
 PII = [(kind, re.compile(rx), check) for kind, rx, check in [
-    ("SECRET", r"\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,})", None),
+    ("PRIVATE_KEY", r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?"
+                    r"(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\Z)", None),
+    ("SECRET", r"\b(?:sk-[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9+/=]{20,}"
+               r"|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[\w-]{20,}"
+               r"|A(?:KIA|SIA)[0-9A-Z]{16}|AIza[\w-]{35}|GOCSPX-[\w-]{20,}|ya29\.[\w-]{20,}"
+               r"|xox[abeprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{20,}|npm_[A-Za-z0-9]{36}|pypi-[\w-]{50,}"
+               r"|hf_[A-Za-z0-9]{30,}|SG\.[\w-]{16,}\.[\w-]{16,}|shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}"
+               r"|dop_v1_[a-f0-9]{64}|hooks\.slack\.com/services/[\w/]{20,})", None),
     ("JWT", r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}", None),
-    ("EMAIL", r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b", None),
-    ("IBAN", r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b", _iban),
-    ("EMIRATES_ID", r"\b784-?\d{4}-?\d{7}-?\d\b", None),
-    ("CARD", r"\b\d(?:[ -]?\d){12,18}\b", _luhn),
-    ("SSN", r"\b\d{3}-\d{2}-\d{4}\b", None),
-    ("PHONE", r"(?<![\w+])\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4}){2,4}\b", None),
-    ("IP", r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b", None),
+    ("SECRET", r"://[^\s:/@\"']{0,128}:([^\s/\"']{1,256})@", _quoted_credential),
+    ("SECRET", r"\b(?i:bearer|basic)[ ]+([\w.~+/-]{16,}=*)", _has_digit),
+    ("SECRET", CRED_LABEL + r"\s*(?:[:=]|=>)\s*\"([^\"\n]{4,512})\"", _quoted_credential),
+    ("SECRET", CRED_LABEL + r"\s*(?:[:=]|=>)\s*'([^'\n]{4,512})'", _quoted_credential),
+    ("SECRET", CRED_LABEL + r"\s*(?:[:=]|=>|is\b)\s*([^\s\"',;]{6,512})", _credential),
+    ("EMAIL", r"\b[\w.%+-]{1,64}(?:@|%40)[^\W_][\w-]{0,62}(?:\.[\w-]{1,63}){0,8}\.[^\W\d_]{2,24}\b", None),
+    ("IBAN", r"(?i)\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b", _iban),
+    ("EMIRATES_ID", rf"(?<!\d)784{SEP}\d{{4}}{SEP}\d{{7}}{SEP}\d(?!\d)", None),
+    ("CARD", rf"(?<![^\W_])(?<!\d\.)\d(?:{SEP}\d){{12,18}}(?!\d)", _card),
+    ("AADHAAR", r"(?<![^\W_])(?<![\d.][ .-])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![^\W_])", _aadhaar),
+    ("PAN", r"\b[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z]\b", None),
+    ("NINO", r"\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D]\b", None),
+    ("SSN", r"(?<![\w-])\d{3}[-\u2010-\u2015]\d{2}[-\u2010-\u2015]\d{4}(?![\w-])", None),
+    ("SSN", _labelled("ssn|social security", r"\d{3}[ -]?\d{2}[ -]?\d{4}\b"), None),
+    ("PASSPORT", _labelled("passport", r"[A-Z]{0,2}\d{6,9}\b"), None),
+    ("DRIVER_LICENSE", _labelled("driver'?s? licen[cs]e|driving licen[cs]e", r"[A-Z0-9][A-Z0-9-]{5,19}\b"), _has_digit),
+    ("MEDICAL_ID", _labelled("mrn|medical record|nhs", r"[A-Z]{0,3}\d[\d -]{3,14}\d\b"), None),
+    ("DOB", _labelled("dob|d\\.o\\.b\\.?|date of birth|birth ?date|born(?: on)?", DATE), None),
+    ("CVV", _labelled("cvv2?|cvc2?|card security", r"\d{3,4}\b"), None),
+    ("PIN", _labelled("pin|otp|one[- ]time|verification|passcode", r"\d{4,8}\b"), None),
+    ("ACCOUNT", _labelled("account|acct|routing|sort", r"\d[\d -]{4,18}\d\b"), None),
+    ("PHONE", _labelled("phone|telephone|tel|mobile|cell|whatsapp|fax", r"\+?\(?\d[\d ().-]{5,18}\d\b"), _phone),
+    ("PHONE", r"(?<![\w+])(?:\+|00)[1-9]\d{0,2}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4}){2,4}\b", _phone),
+    ("PHONE", r"(?<![\w.(-])(?:1[ .-])?(?:\([2-9]\d\d\) ?|[2-9]\d\d[ .-])[2-9]\d\d[ .-]\d{4}(?![\w-])", None),
+    ("IP", r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)", _ip),
+    ("MAC", r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b", None),
+    ("IP", r"(?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])", _ip),
+    ("ADDRESS", _labelled("(?:home|street|billing|shipping|mailing|residential|delivery) address",
+                          r"[^\W_][^\n\"']{5,160}"), None),
+    ("ADDRESS", r"\b(?i:p\.? ?o\.? ?box)[ :#]{1,3}\d{1,8}\b", None),
+    ("ADDRESS", r"\b\d{1,6}[A-Za-z]? (?:[A-Z][\w.'-]* ){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln"
+                r"|Drive|Dr|Court|Ct|Way|Place|Pl|Square|Sq|Terrace|Highway|Hwy|Parkway|Pkwy)\b"
+                r"(?:\.?,? (?:Apt|Apartment|Suite|Ste|Unit|Flat|#)\.? ?[\w-]{1,8})?", None),
+    ("NAME", r"(?i:(?<![^\W_])(?:full|first|last|middle|given|family|customer|client|patient|employee|contact"
+             r"|cardholder|account holder|applicant|guest|passenger|beneficiary)(?:'s)?[ _]?name)[\"']?[ \t]*"
+             rf"(?:[:=]|is\b)[ \t]*[\"']?({NAME})", None),
+    ("NAME", r"(?i:(?<![^\W_])(?:customer|client|patient|employee|cardholder|account holder|applicant|guest"
+             rf"|passenger|beneficiary))[ \t]*[:=][ \t]*({NAME})", None),
+    ("NAME", rf"(?i:\bmy name is|\bi am called)[ ]+({NAME})", None),
+    ("NAME", rf"(?i:(?<![^\W_])name)[\"']?[ \t]*[:=][ \t]*[\"']?({NAME_WORD}(?:[ ]{NAME_WORD}){{1,3}})", None),
+    ("NAME", rf"\b(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.? ({NAME})", None),
+    ("NAME", rf"\bDear (?!Sir|Madam|Customer|Team|All|Support|Hiring|User|Friend)({NAME})", None),
 ]]
-# Keys whose values must reach the provider byte-for-byte (ids, images, signed thinking).
-SKIP_KEYS = {"id", "tool_call_id", "tool_use_id", "source", "image_url", "signature", "data"}
-SANITIZED_FIELDS = ("messages", "system", "input", "instructions", "prompt")
+
+# In structured data the field name says what the value is, even when the value has no recognisable shape.
+FIELD_KINDS = {k: kind for kind, keys in {
+    "NAME": "firstname lastname fullname middlename maidenname surname givenname familyname customername clientname"
+            " patientname employeename contactname cardholder cardholdername accountholder accountholdername"
+            " guestname passengername beneficiaryname",
+    "SECRET": "password passwd pwd passphrase secret clientsecret appsecret apikey apisecret secretkey privatekey"
+              " accesskey secretaccesskey awssecretaccesskey accesstoken refreshtoken authtoken sessiontoken"
+              " bearertoken encryptionkey",
+    "ADDRESS": "address streetaddress street addressline1 addressline2 address1 address2 homeaddress billingaddress"
+               " shippingaddress mailingaddress postalcode postcode zipcode zip",
+    "DOB": "dob dateofbirth birthdate birthday", "SSN": "ssn socialsecuritynumber socialsecurity",
+    "PASSPORT": "passport passportnumber passportno", "NATIONAL_ID": "nationalid nationalidnumber taxid emiratesid",
+    "DRIVER_LICENSE": "driverslicense driverlicense drivinglicence licensenumber",
+    "MEDICAL_ID": "mrn medicalrecordnumber nhsnumber", "CVV": "cvv cvv2 cvc securitycode", "PIN": "pin pincode otp",
+    "CARD": "cardnumber creditcard creditcardnumber pan",
+    "ACCOUNT": "accountnumber accountno bankaccount bankaccountnumber routingnumber sortcode",
+    "PHONE": "phone phonenumber mobile mobilenumber telephone cellphone whatsapp",
+}.items() for k in keys.split()}
+
+# Too common to trust alone ("name": "get_weather"), so the value must also look like a full name.
+PERSON_KEYS = set("name customer client patient employee contact guest passenger recipient sender".split())
+FULL_NAME = re.compile(rf"{NAME_WORD}(?:[ ]{NAME_WORD}){{1,3}}")
+
+PLACEHOLDER = re.compile(r"\[[A-Z][A-Z0-9_]*_\d+\]")
+PARTIAL = re.compile(r"\[[A-Z0-9_]{0,48}\Z")  # a placeholder that may still be arriving in a stream
+# Protocol fields that must reach the provider byte for byte. Only honoured outside user data (tool arguments etc).
+PROTOCOL_KEYS = {"id", "call_id", "tool_call_id", "tool_use_id", "previous_response_id", "conversation", "model",
+                 "type", "role", "signature", "encrypted_content", "file_id"}
+BINARY_KEYS = {"image_url", "file_data", "file_url", "file_id", "input_audio"}
+SIGNED = {"thinking", "redacted_thinking", "thinking_delta", "signature_delta"}
+
+
+def _as_json(s: str):
+    """The parsed object if s is a JSON object or array, else None."""
+    if s.lstrip()[:1] not in ("{", "["):
+        return None
+    try:
+        return json.loads(s)
+    except ValueError:
+        return None
 
 
 class Redactor:
     """Swaps PII for stable placeholders ([EMAIL_1]) and can swap them back."""
 
-    def __init__(self) -> None:
+    def __init__(self, patterns=(), allow=None, base: int = 0) -> None:
+        self.patterns, self.allow, self.base = [*patterns, *PII], allow, base
         self.by_placeholder: dict[str, str] = {}
         self.by_value: dict[str, str] = {}
-        self.counts: dict[str, int] = {}
+        self.next: dict[str, int] = {}
+        self.known: set[str] = set()       # values to mask wherever else they appear
+        self.counts: dict[str, int] = {}   # kind -> values masked in this request
+        self.unscanned: set[str] = set()   # content we could not look inside
+
+    def fork(self) -> "Redactor":
+        """Same placeholders, fresh counters: the next request of a server-side conversation."""
+        r = copy.copy(self)
+        r.by_placeholder, r.by_value, r.next = dict(self.by_placeholder), dict(self.by_value), dict(self.next)
+        r.known, r.counts, r.unscanned = set(self.known), {}, set()
+        return r
+
+    # ---- masking
+    def mask(self, kind: str, v: str, spread: bool = False) -> str:
+        if self.allow and self.allow.fullmatch(v):
+            return v
+        if v not in self.by_value:
+            self.next[kind] = self.next.get(kind, self.base) + 1
+            ph = f"[{kind}_{self.next[kind]}]"
+            self.by_value[v], self.by_placeholder[ph] = ph, v
+        if spread and len(v) >= (4 if kind == "NAME" else 6):
+            self.known.add(v)
+        self.counts[kind] = self.counts.get(kind, 0) + 1
+        return self.by_value[v]
 
     def text(self, s: str) -> str:
-        for kind, rx, check in PII:
-            def repl(m, kind=kind, check=check):
-                v = m.group(0)
-                if check and not check(v):
-                    return v
-                if v not in self.by_value:
-                    self.counts[kind] = self.counts.get(kind, 0) + 1
-                    ph = f"[{kind}_{self.counts[kind]}]"
-                    self.by_value[v], self.by_placeholder[ph] = ph, v
-                return self.by_value[v]
-            s = rx.sub(repl, s)
+        for kind, rx, check in self.patterns:
+            out, last, pos = [], 0, 0
+            while m := rx.search(s, pos):
+                g = m.lastindex or 0
+                v = check(m[g]) if check else m[g]
+                if not v or PLACEHOLDER.search(v):
+                    pos = m.start() + 1  # retry inside the rejected match: real PII may start there
+                    continue
+                out += [s[last:m.start(g)], self.mask(kind, v, spread=g > 0)]
+                last = m.start(g) + len(v)
+                pos = max(last, m.start() + 1)
+            if out:
+                s = "".join(out) + s[last:]
         return s
 
-    def walk(self, o):
+    def walk(self, o, data: bool = False):
+        """Mask every string in o. data=True means user data, where no key is a protocol field."""
         if isinstance(o, str):
+            parsed = _as_json(o)
+            if parsed is not None:  # tool arguments and results: read the fields, not the escaped text
+                clean = self.walk(parsed, True)
+                if clean != parsed:
+                    return json.dumps(clean, ensure_ascii=False)
             return self.text(o)
+        if isinstance(o, int) and not isinstance(o, bool):
+            s = self.text(str(o)) if abs(o) >= 10 ** 11 else ""
+            return s if s and s != str(o) else o
         if isinstance(o, list):
-            return [self.walk(x) for x in o]
-        if isinstance(o, dict):
-            if o.get("type") in ("thinking", "redacted_thinking"):
-                return o  # signed by the provider; editing breaks the signature
-            return {k: v if k in SKIP_KEYS else self.walk(v) for k, v in o.items()}
-        return o
+            return [self.walk(x, data) for x in o]
+        if not isinstance(o, dict):
+            return o
+        if not data and o.get("type") in SIGNED:
+            return o  # signed by the provider; editing breaks the signature
+        return {self.text(k): self.field(o, k, v, data) for k, v in o.items()}
 
-    def body(self, body: dict) -> dict:
-        return {k: self.walk(v) if k in SANITIZED_FIELDS else v for k, v in body.items()}
+    def field(self, o: dict, k: str, v, data: bool):
+        if not data:
+            if k in BINARY_KEYS or (k == "source" and isinstance(v, dict) and v.get("type") in ("base64", "url", "file")):
+                self.unscanned.add(str(o.get("type") or k))
+                return v
+            if k in PROTOCOL_KEYS and (isinstance(v, str) or k == "conversation"):
+                return v
+            if k == "input" and str(o.get("type")).endswith("tool_use") or k in ("arguments", "metadata"):
+                return self.walk(v, True)
+        norm = re.sub(r"[^a-z0-9]", "", k.lower())
+        kind = FIELD_KINDS.get(norm)
+        if data and norm in PERSON_KEYS and isinstance(v, str) and FULL_NAME.fullmatch(v.strip()):
+            kind = "NAME"
+        if kind and isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(v).strip():
+            return v if PLACEHOLDER.search(str(v)) else self.mask(kind, str(v), spread=True)
+        return self.walk(v, data)
+
+    def spread(self, o, key: str = "", data: bool = False):
+        """Second pass: a name or password found in one field is masked everywhere else too."""
+        if isinstance(o, str):
+            if not data and (key in PROTOCOL_KEYS or key == "name"):
+                return o
+            return self.known_rx.sub(lambda m: self.by_value.get(m[0], m[0]), o)
+        if isinstance(o, list):
+            return [self.spread(x, key, data) for x in o]
+        if not isinstance(o, dict) or (not data and o.get("type") in SIGNED):
+            return o
+        tool = str(o.get("type")).endswith("tool_use")
+        return {k: v if not data and (k in BINARY_KEYS or k == "source" and isinstance(v, dict)
+                                      and v.get("type") in ("base64", "url", "file"))
+                else self.spread(v, k, data or k == "metadata" or (tool and k == "input")) for k, v in o.items()}
+
+    def body(self, body):
+        out = self.walk(body)
+        if self.known:
+            # Placeholders come first in the alternation so nothing is ever replaced inside one.
+            words = "|".join(re.escape(v) for v in sorted(self.known, key=len, reverse=True))
+            self.known_rx = re.compile(rf"{PLACEHOLDER.pattern}|(?<!\w)(?:{words})(?!\w)")
+            out = self.spread(out)
+        return out
+
+    # ---- restoring
+    def unmask(self, s: str, in_json: bool = False) -> str:
+        def original(m):
+            v = self.by_placeholder.get(m[0], m[0])
+            return json.dumps(v, ensure_ascii=False)[1:-1] if in_json else v
+        return PLACEHOLDER.sub(original, s)
+
+    def unwalk(self, o):
+        if isinstance(o, str):
+            return self.unmask(o, in_json=_as_json(o) is not None)
+        if isinstance(o, list):
+            return [self.unwalk(x) for x in o]
+        if isinstance(o, dict) and o.get("type") not in SIGNED:
+            return {self.unmask(k): self.unwalk(v) for k, v in o.items()}
+        return o
 
     def restore(self, raw: bytes) -> bytes:
         if not self.by_placeholder:
             return raw
-        s = raw.decode("utf-8", errors="replace")
-        for ph, v in self.by_placeholder.items():
-            s = s.replace(ph, json.dumps(v)[1:-1])  # JSON-escape the original
-        return s.encode()
+        try:
+            return json.dumps(self.unwalk(json.loads(raw))).encode()
+        except ValueError:
+            return raw  # not JSON: leave the placeholders in, never guess at the escaping
+
+    def restore_stream(self, lines):
+        """Restore placeholders in an SSE stream, even when one is split across events."""
+        if not self.by_placeholder:
+            yield from lines
+            return
+        held: dict = {}      # channel -> (event to clone, unfinished tail)
+        in_json: dict = {}   # channel -> its text is JSON, so restored values need escaping
+
+        def flush(owners) -> bytes:
+            out = b""
+            for key in [k for k in held if owners is None or k[0] in owners]:
+                ev, tail = held.pop(key)
+                for k, box, name, _ in stream_deltas(ev):
+                    box[name] = tail if k == key else ""
+                out += (f"event: {ev['type']}\n" if ev.get("type") else "").encode() \
+                    + b"data: " + json.dumps(ev).encode() + b"\n\n"
+            return out
+
+        def rewrite(block: list) -> bytes:
+            raw = b"".join(block)
+            try:
+                ev = json.loads(b"\n".join(ln[5:].strip() for ln in block if ln.startswith(b"data:")))
+            except ValueError:  # [DONE], comments, keep-alives
+                return (flush(None) if b"[DONE]" in raw else b"") + raw
+            if not isinstance(ev, dict):
+                return raw
+            ends = stream_ends(ev)
+            before = b""
+            deltas = list(stream_deltas(ev))
+            if not deltas:
+                ev = self.unwalk(ev)
+            for key, box, name, js in deltas:
+                s = (held.pop(key)[1] if key in held else "") + box[name]
+                if s.strip():
+                    in_json.setdefault(key, js or s.lstrip()[0] == "{")
+                m = None if ends is None or key[0] in ends else PARTIAL.search(s)
+                if m:
+                    clone = json.loads(json.dumps(ev))
+                    clone.pop("usage", None)
+                    held[key], s = (clone, s[m.start():]), s[:m.start()]
+                box[name] = self.unmask(s, in_json.get(key, js))
+            before = flush(ends)
+            head = b"".join(ln for ln in block if ln.strip() and not ln.startswith(b"data:"))
+            return before + head + b"data: " + json.dumps(ev).encode() + b"\n\n"
+
+        block: list = []
+        for line in lines:
+            if line.strip():
+                block.append(line)
+            elif block:
+                yield rewrite(block + [line])
+                block = []
+        yield (rewrite(block) if block else b"") + flush(None)
+
+
+def stream_deltas(ev: dict):
+    """(channel, container, key, is_json) for each piece of model text in one SSE event."""
+    t = str(ev.get("type") or "")
+    for ch in ev.get("choices") or []:                                        # OpenAI chat and completions
+        i, d = ch.get("index", 0), ch.get("delta") or {}
+        for box, name in ((ch, "text"), (d, "content"), (d, "refusal"), (d, "reasoning_content"), (d, "reasoning")):
+            if isinstance(box.get(name), str):
+                yield (i, name), box, name, False
+        for tc in d.get("tool_calls") or []:
+            if isinstance((tc.get("function") or {}).get("arguments"), str):
+                yield (i, "tool", tc.get("index", 0)), tc["function"], "arguments", True
+    if t == "content_block_delta":                                            # Anthropic
+        for name in ("text", "partial_json"):
+            if isinstance(ev["delta"].get(name), str):
+                yield (ev["index"], name), ev["delta"], name, name == "partial_json"
+    elif t.startswith("response.") and t.endswith(".delta") and isinstance(ev.get("delta"), str):  # OpenAI responses
+        yield (ev.get("item_id"), t, ev.get("content_index"), ev.get("summary_index")), ev, "delta", "arguments" in t
+
+
+def stream_ends(ev: dict):
+    """Channel owners that finish with this event; None means all of them."""
+    t = str(ev.get("type") or "")
+    if t in ("message_stop", "response.completed", "response.incomplete", "response.failed", "error"):
+        return None
+    if t == "content_block_stop":
+        return {ev.get("index")}
+    if t.startswith("response.") and t.endswith(".done"):
+        return {ev.get("item_id") or (ev.get("item") or {}).get("id")}
+    return {ch.get("index", 0) for ch in ev.get("choices") or [] if ch.get("finish_reason")}
+
+
+def fold_stream(raw: bytes) -> str:
+    """The model text of an SSE stream as one JSON document, so a receipt can be sanitized as a whole."""
+    parts: dict = {}
+    for line in raw.splitlines():
+        try:
+            ev = json.loads(line[5:]) if line.startswith(b"data:") else None
+        except ValueError:
+            continue
+        for key, box, name, _ in stream_deltas(ev) if isinstance(ev, dict) else ():
+            parts.setdefault(key, [name, ""])[1] += box[name]
+    return json.dumps({"stream": [{n: s} for n, s in parts.values()]}, ensure_ascii=False)
 
 
 # ---------------------------------------------------------- response parsing
@@ -522,8 +891,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw) if raw else None
         except ValueError:
             body = None
-        if not isinstance(body, dict) or "model" not in body:  # models list, files, etc.
-            return self.relay(upstream, raw or None)
+        if not isinstance(body, dict) or "model" not in body:  # models list, batches, files, etc.
+            return self.relay(upstream, raw, body)
 
         msgs = body.get("messages") or body.get("input")
         first = msgs[:1] if isinstance(msgs, list) else msgs
@@ -538,9 +907,12 @@ class Handler(BaseHTTPRequestHandler):
         if state["spent"] >= cfg.max_usd_per_run:
             store.kill(run, "budget")
             return self.block(run, "budget", f"run spent ${state['spent']:.4f}, cap ${cfg.max_usd_per_run}")
-        red = Redactor()
+        red = self.redactor(body)
         if cfg.sanitize:  # before loop checks, so history and responses compare in placeholder form
             body = red.body(body)
+            refused = self.refusal(red)
+            if refused:
+                return self.block(run, *refused)
         history = find_calls(body.get("messages") or body.get("input"))
         n, worst = max_repeat(history)
         if n >= cfg.loop_limit:
@@ -574,12 +946,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header(k, v)
             self.end_headers()
             chunks = []
-            for line in resp:
-                chunks.append(line)
-                self.wfile.write(line)
+
+            def tee():
+                for line in resp:
+                    chunks.append(line)
+                    yield line
+            for piece in red.restore_stream(tee()):
+                self.wfile.write(piece)
                 self.wfile.flush()
             out = b"".join(chunks)
         resp.close()
+        if status < 400:
+            self.remember(red, out)
 
         # 3. meter
         calls, usage = inspect(out, sse) if status < 400 else ([], {})
@@ -603,12 +981,18 @@ class Handler(BaseHTTPRequestHandler):
         elif n >= cfg.loop_limit:  # already streamed; stop the next call instead
             store.kill(run, "loop")
 
+        # Receipts are always sanitized: the model can produce PII of its own, and the sanitizer may be off.
+        redacted, unscanned = sorted(red.counts), sorted(red.unscanned)
+        safe = red.fork()
+        kept = body if cfg.sanitize else safe.body(body)
+        reply = safe.body([fold_stream(out) if sse else out.decode("utf-8", errors="replace"),
+                           [{"tool": nm, "arguments": a} for nm, a in calls]])
         store.record(run, "call", path=self.path, model=body["model"], status=status, usd=round(usd, 6),
                      spent=round(spent, 6), usage=usage, usage_estimated=estimated, decision=decision,
-                     tool_calls=[{"tool": nm, "args": a} for nm, a in calls], redacted=sorted(red.counts),
-                     request=body, response=out.decode("utf-8", errors="replace"))
+                     tool_calls=[{"tool": c["tool"], "args": c["arguments"]} for c in reply[1]], redacted=redacted,
+                     unscanned=unscanned, request=kept, response=reply[0])
         log("call", run=run, model=body["model"], status=status, usd=round(usd, 6),
-            spent=round(spent, 6), decision=decision, redacted=red.counts)
+            spent=round(spent, 6), decision=decision, redacted=red.counts, unscanned=unscanned)
 
         if not buffer and status < 400:
             return
@@ -617,11 +1001,57 @@ class Handler(BaseHTTPRequestHandler):
             return self.block(run, "loop", f"tool call {worst[0]} repeated {n} times with identical arguments")
         if decision.startswith("approval_"):
             return self.block(run, decision, f"human approval for {gated[0][0]} was {decision[9:]}")
-        # ponytail: placeholders are restored only in buffered bodies; live streams keep [EMAIL_1] tokens
-        # because a placeholder can be split across SSE deltas. Rebuild the stream if that matters.
-        self.send(status, red.restore(out) if not sse else out, ctype, out_headers)
+        self.send(status, b"".join(red.restore_stream(out.splitlines(True))) if sse else red.restore(out),
+                  ctype, out_headers)
 
-    def relay(self, url: str, data: bytes | None) -> None:
+    # ---- sanitizer glue
+    def redactor(self, body) -> Redactor:
+        """A fresh redactor, or the one from the server-side conversation this request continues."""
+        cfg, body = self.cfg, body if isinstance(body, dict) else {}
+        conv = body.get("conversation")
+        in_path = re.match(r"/v1/(?:responses|conversations)/(\w+)", self.path)
+        ref = body.get("previous_response_id") or (conv.get("id") if isinstance(conv, dict) else conv) \
+            or (in_path and in_path[1])
+        if not ref:
+            return Redactor(cfg.patterns, cfg.allow)
+        with self.server.vault_lock:
+            known = self.server.vault.get(ref)
+        # Unknown conversation (restart, other replica): number from a random base, so an old [EMAIL_1]
+        # can never be restored to somebody else's address.
+        return known.fork() if known else Redactor(cfg.patterns, cfg.allow, base=1000 + secrets.randbelow(10 ** 6))
+
+    def remember(self, red: Redactor, out: bytes) -> None:
+        if not re.match(r"/v1/(?:responses|conversations)\b", self.path):
+            return
+        with self.server.vault_lock:  # in memory only: originals are never written to disk
+            for ref in set(re.findall(rb'"id"\s*:\s*"((?:resp|conv)_\w+)"', out)):
+                self.server.vault[ref.decode()] = red
+                self.server.vault.move_to_end(ref.decode())
+            while len(self.server.vault) > VAULT_SIZE:
+                self.server.vault.popitem(last=False)
+
+    def refusal(self, red: Redactor) -> tuple[str, str] | None:
+        hit = sorted(self.cfg.block_kinds & red.counts.keys())
+        if hit:
+            return "sensitive_data", f"request contains {', '.join(hit)}, which this proxy is set to refuse"
+        if red.unscanned and self.cfg.block_unscanned:
+            return "unscanned", f"request contains content that cannot be scanned: {', '.join(sorted(red.unscanned))}"
+        return None
+
+    def relay(self, url: str, raw: bytes, body) -> None:
+        """Requests that are not a model call: no budget or loop checks, but the same sanitizer."""
+        red, data = self.redactor(body), raw or None
+        if self.cfg.sanitize and raw:
+            if isinstance(body, (dict, list)):
+                data = json.dumps(red.body(body)).encode()
+            else:  # uploads (multipart), compressed bodies
+                red.unscanned.add(self.headers.get_content_type())
+            refused = self.refusal(red)
+            if refused:
+                run = self.headers.get("X-AgentFuse-Run") or "relay"
+                self.store.run(run)
+                return self.block(run, *refused)
+            log("relay", path=self.path.split("?")[0], redacted=red.counts, unscanned=sorted(red.unscanned))
         req = urllib.request.Request(url, data=data, method=self.command, headers=self.forward_headers())
         try:
             resp = urllib.request.urlopen(req, timeout=600)
@@ -631,10 +1061,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(502, error_body("upstream_unreachable", str(getattr(e, "reason", e))))
         out = resp.read()
         resp.close()
+        if resp.status < 400:
+            self.remember(red, out)
+        sse = "text/event-stream" in resp.headers.get("Content-Type", "")
+        out = b"".join(red.restore_stream(out.splitlines(True))) if sse else red.restore(out)
         self.send(resp.status, out, resp.headers.get("Content-Type", "application/json"),
                   [(k, v) for k, v in resp.headers.items() if k.lower() not in HOP_HEADERS | {"content-type"}])
 
 
+VAULT_SIZE = 10_000  # server-side conversations whose originals are kept in memory
 DASHBOARD = (Path(__file__).with_name("dashboard.html")).read_bytes()
 
 
@@ -642,7 +1077,17 @@ def make_server(cfg: Config, addr: tuple[str, int]) -> ThreadingHTTPServer:
     srv = ThreadingHTTPServer(addr, Handler)
     srv.daemon_threads = True
     srv.cfg, srv.store = cfg, Store(cfg.db_path)
+    srv.vault, srv.vault_lock = OrderedDict(), threading.Lock()
     return srv
+
+
+def scan() -> int:
+    """stdin -> sanitized stdout. Exit 1 if anything was masked, so it can gate CI or a pre-commit hook."""
+    cfg = Config.from_env()
+    red = Redactor(cfg.patterns, cfg.allow)
+    sys.stdout.write(red.body(sys.stdin.read()))
+    print(json.dumps({"redacted": red.counts}), file=sys.stderr)
+    return 1 if red.counts else 0
 
 
 def main() -> None:
@@ -667,4 +1112,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(scan() if sys.argv[1:] == ["scan"] else main())

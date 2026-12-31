@@ -36,7 +36,7 @@ class Fake(BaseHTTPRequestHandler):
 
 
 def serve(server):
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     return f"http://127.0.0.1:{server.server_address[1]}"
 
 
@@ -285,6 +285,7 @@ class ProxyTest(unittest.TestCase):
         ev = json.loads(body)["events"][0]["detail"]
         self.assertFalse(ev["usage_estimated"])
         self.assertEqual(ev["usage"]["prompt_tokens"], 1000)
+        self.assertEqual(json.loads(ev["response"]), {"stream": [{"content": "hello"}]})
 
     def test_anthropic_stream_with_gated_tool_is_held(self):
         Fake.replies.append(sse([
