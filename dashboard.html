@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AgentFuse</title>
 <style>
-:root{--ground:#dfe8e6;--panel:#f3f7f5;--well:#e7eeec;--line:#c0cfcc;--ink:#12302f;--mute:#4b6664;--copper:#a9501c;--cut:#b3261e;--ok:#17694f;--on:#fff;--glow:rgba(169,80,28,.16);color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--ground:#0d2428;--panel:#143036;--well:#0f292e;--line:#2b4f56;--ink:#e6f0ec;--mute:#96b3b1;--copper:#f0a267;--cut:#ff8577;--ok:#7dd6b0;--on:#0d2428;--glow:rgba(240,162,103,.16);color-scheme:dark}}
+:root{--ground:#dfe8e6;--panel:#f3f7f5;--well:#e7eeec;--line:#c0cfcc;--ink:#12302f;--mute:#4b6664;--copper:#a9501c;--cut:#b3261e;--ok:#17694f;--on:#fff;--glow:rgba(169,80,28,.16);--flow:#00958a;--halt:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--ground:#0d2428;--panel:#143036;--well:#0f292e;--line:#2b4f56;--ink:#e6f0ec;--mute:#96b3b1;--copper:#f0a267;--cut:#ff8577;--ok:#7dd6b0;--on:#0d2428;--glow:rgba(240,162,103,.16);--flow:#00a396;--halt:#e2604f;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ground);color:var(--ink);font:14px/1.45 "Avenir Next",Avenir,"Segoe UI Variable Text","Segoe UI",Roboto,"Noto Sans",sans-serif}
 h1,h2,p{margin:0}
@@ -29,8 +29,46 @@ header{display:flex;align-items:center;gap:20px;padding:14px 28px;flex-wrap:wrap
 header .sp{flex:1}
 main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;padding:8px 28px 48px;max-width:1680px;margin:0 auto;align-items:start}
 
-.sum{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 44px;align-items:baseline;padding:6px 0 4px}
-.sum b{font-size:30px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-right:7px}
+main>*{min-width:0}
+.lead,#ask,.kpis,.charts{grid-column:1/-1}
+.lead{display:flex;gap:14px 32px;align-items:flex-end;flex-wrap:wrap;padding:6px 0 0}
+#story{font-size:23px;line-height:1.35;font-weight:500;letter-spacing:-.01em;flex:1 1 420px}
+#range{margin-left:auto}
+#story b{font-weight:700}
+.kpis{margin:0;display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr 1fr;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.kpis>div{padding:18px 20px;min-width:0}
+.kpis>div+div{border-left:1px solid var(--line)}
+.kpis dt{font-weight:600}
+.kpis dd{margin:0;color:var(--mute);font-size:13px}
+.kpis dd.v{font-size:32px;line-height:1.25;font-weight:600;letter-spacing:-.02em;color:var(--ink)}
+dd.v small{font-size:15px;font-weight:500;letter-spacing:0;color:var(--mute)}
+.kpis>div:first-child dd.v{font-size:48px;line-height:1.1}
+.kpis dd+dd+dd{margin-top:4px}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 20px;min-width:0}
+.chart header{padding:0;gap:4px 16px;align-items:baseline}
+.key{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+.key::before{content:"";width:10px;height:10px;border-radius:2px;background:var(--c)}
+.plot{position:relative;height:150px;margin:18px 0 24px 46px;display:flex;outline-offset:6px}
+.grid{position:absolute;left:0;right:0;height:1px;background:var(--line)}
+.grid span{position:absolute;right:calc(100% + 8px);top:-9px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.col{flex:1;position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;min-width:0}
+.col i{display:block;width:min(24px,72%);background:var(--c);min-height:2px}
+.col i:first-child{border-radius:4px 4px 0 0}
+.col.on{background:var(--glow)}
+.col span{position:absolute;top:calc(100% + 6px);font-size:12px;color:var(--mute);white-space:nowrap}
+.bars{display:grid;grid-template-columns:auto 1fr auto;gap:10px 14px;margin:16px 0 4px;align-items:center}
+.bars i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--c);min-width:2px}
+.bars b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+#tip{position:fixed;z-index:4;pointer-events:none;background:var(--ink);color:var(--panel);border-radius:8px;padding:8px 12px;font-size:13px}
+#tip b{font-size:15px;margin-right:6px}
+table.plain{min-width:0;table-layout:auto;margin-top:6px;font-variant-numeric:tabular-nums}
+table.plain :is(th,td){height:auto;padding:4px 8px;text-align:right;width:auto;border:0}
+table.plain :is(th,td):first-child{text-align:left}
+table.plain tr{cursor:auto}
+.scroll{max-height:220px;overflow:auto}
+@media (min-width:761px){.ask{display:grid;grid-template-columns:auto 1fr 240px;gap:8px 32px;align-items:center}#ask .ask dl{display:flex;flex-wrap:wrap;gap:2px 8px;margin:0}#ask .ask dd{margin-right:18px}}
+.how{padding:0 18px 14px;color:var(--mute);max-width:90ch}
 
 .board{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
 .bar{display:flex;align-items:center;gap:10px 14px;padding:14px 18px;flex-wrap:wrap}
@@ -81,7 +119,7 @@ td.who span{font-size:12.5px}
 .ask dl{margin:10px 0 12px;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;max-height:220px;overflow:auto}
 .ask dt{color:var(--mute)}.ask dd{margin:0;overflow-wrap:anywhere}
 .ask .act{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#feed{list-style:none;margin:10px 0 0;padding:0;max-height:620px;overflow:auto}
+#feed{list-style:none;margin:10px 0 0;padding:0;max-height:1080px;overflow:auto}
 #feed li{display:grid;grid-template-columns:20px 1fr;gap:8px;padding:0 0 14px;position:relative}
 #feed li:not(:last-child)::before{content:"";position:absolute;left:7px;top:20px;bottom:2px;width:2px;background:var(--line)}
 #feed svg{margin-top:2px}
@@ -105,7 +143,8 @@ td.who span{font-size:12.5px}
 pre{margin:0;background:var(--well);border-radius:6px;padding:10px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
 summary{cursor:pointer;color:var(--mute);margin:6px 0}
 #toast{position:fixed;z-index:3;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:8px;max-width:90vw}
-@media (max-width:1080px){main{grid-template-columns:minmax(0,1fr)}.rail{display:contents}.sum{order:0}.rail section:first-child{order:1}.board{order:2}.rail section:last-child{order:3}main,header{padding-left:16px;padding-right:16px}.sum{gap:4px 26px}.sum b{font-size:24px}}
+@media (max-width:1080px){main{grid-template-columns:minmax(0,1fr)}main,header{padding-left:16px;padding-right:16px}.chart header{padding:0}.kpis{grid-template-columns:1fr 1fr}.kpis>div+div{border-left:0}.kpis>div:first-child{grid-column:1/-1}.kpis>div+div{border-top:1px solid var(--line)}.kpis>div:nth-child(odd){border-left:1px solid var(--line)}.kpis>div:first-child{border-left:0}}
+@media (max-width:760px){.charts{grid-template-columns:minmax(0,1fr)}#story{font-size:19px}.kpis>div{padding:14px 16px}.kpis dd.v{font-size:26px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -143,13 +182,17 @@ summary{cursor:pointer;color:var(--mute);margin:6px 0}
     <button id="logout" type="button"><svg><use href="#i-out"/></svg>Sign out</button>
   </header>
   <main>
-    <div class="sum" id="sum"></div>
+    <div class="lead"><p id="story"></p><div class="seg" id="range" role="group" aria-label="Time period"></div></div>
+    <section id="ask" aria-labelledby="h-ask" hidden><h2 id="h-ask">Needs your decision</h2><div id="pending" aria-live="polite"></div></section>
+    <dl class="kpis" id="kpis"></dl>
+    <div class="charts" id="charts"></div>
     <section class="board" aria-labelledby="h-runs">
       <div class="bar">
         <h2 id="h-runs">Agent runs</h2><span class="sp"></span>
         <div class="seg" id="seg" role="group" aria-label="Filter runs"></div>
         <input id="find" type="search" placeholder="Find a run" aria-label="Find a run">
       </div>
+      <p class="how">Read each wire from left to right. It passes five checks, and a red break shows where AgentFuse stopped the run. Select a run to see its full receipt.</p>
       <div class="wrap"><table>
         <thead><tr><th scope="col">Agent run</th><th scope="col">Budget</th><th scope="col">Private data</th><th scope="col">Loop check</th><th scope="col">Model</th><th scope="col">Approval</th></tr></thead>
         <tbody id="runs"></tbody>
@@ -157,7 +200,6 @@ summary{cursor:pointer;color:var(--mute);margin:6px 0}
       <div class="more" id="more" hidden><button type="button" id="all"></button></div>
     </section>
     <div class="rail">
-      <section aria-labelledby="h-ask"><h2 id="h-ask">Needs your approval</h2><div id="pending" aria-live="polite"></div></section>
       <section aria-labelledby="h-feed"><h2 id="h-feed">Activity</h2><ol id="feed"></ol></section>
     </div>
   </main>
@@ -168,6 +210,7 @@ summary{cursor:pointer;color:var(--mute);margin:6px 0}
     <button type="button" id="d-close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
   <div id="d-body"></div>
 </aside>
+<div id="tip" role="status" hidden></div>
 <div id="toast" role="status" hidden></div>
 
 <script>
@@ -212,6 +255,8 @@ async function api(path, opts = {}) {
 
 const PAGE = 12;
 const FILTERS = {all: "All", waiting: "Waiting", stopped: "Stopped"};
+const RANGES = {1: ["24 hours", "In the last 24 hours"], 7: ["7 days", "In the last 7 days"], 30: ["30 days", "In the last 30 days"], 0: ["All time", "So far"]};
+let days = 1, asked = 0;
 let data = null, seen = null, filter = "all", showAll = false;
 const drawn = {};
 
@@ -221,14 +266,18 @@ function draw(id, key, build) {
   if (drawn[id] === key) return;
   drawn[id] = key;
   const box = $(id), focus = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  $("tip").hidden = true;
   box.replaceChildren(...build());
   if (focus) [...box.querySelectorAll("[data-key]")].find(n => n.dataset.key === focus)?.focus();
 }
 
 async function refresh() {
   try {
-    const [stats, runs, pend, feed] = await Promise.all(["stats", "runs", "approvals", "events"].map(p => api("/agentfuse/" + p)));
-    data = {stats, runs, pend, feed};
+    const mine = ++asked, period = days;
+    const [stats, runs, pend, feed, kpi] = await Promise.all(["stats", "runs", "approvals", "events",
+      "kpis?days=" + period + "&tz=" + -new Date().getTimezoneOffset()].map(p => api("/agentfuse/" + p)));
+    if (mine !== asked) return;  // the period changed while this was loading
+    data = {stats, runs, pend, feed, kpi, period};
     $("conn").className = "tag good"; $("conn").replaceChildren(icon("check"), "Connected");
     render();
   } catch (e) {
@@ -238,11 +287,18 @@ async function refresh() {
 }
 
 function render() {
-  const {stats: s, runs, pend, feed} = data;
-  draw("sum", [s.spent_usd, s.saved_usd_estimate, s.blocked_calls, s.runs], () => [
-    [s.runs, s.runs === 1 ? "run" : "runs"], [usd(s.spent_usd), "spent"],
-    [s.blocked_calls, s.blocked_calls === 1 ? "call blocked" : "calls blocked"], [usd(s.saved_usd_estimate), "saved (estimate)"]]
-    .map(([v, l]) => el("div", {}, el("b", {}, v), el("span", {class: "mute"}, l))));
+  const {stats: s, pend} = data;
+  const k = data.kpi, inPeriod = ts => !ts || ts >= k.from;
+  draw("range", [days], () => Object.entries(RANGES).sort((a, b) => (+a[0] || 99) - (+b[0] || 99)).map(([d, [label]]) => {
+    const b = el("button", {type: "button", "aria-pressed": +d === days, "data-key": d}, label);
+    b.onclick = () => { days = +d; render(); refresh(); };
+    return b;
+  }));
+  draw("story", [data.period, k.requests, k.masked, k.stopped, k.runs], () => story(k));
+  draw("kpis", [data.period, k.requests, k.stopped, k.spent_usd, k.approvals, k.before, pend.length], () => kpiTiles(k, pend.length));
+  draw("charts", [data.period, k.from, k.requests, k.stopped, k.spent_usd], () => chartCards(k));
+
+  const runs = data.runs.filter(r => inPeriod(r.last_ts)), feed = data.feed.filter(e => inPeriod(e.ts));
   draw("chain", s.chain_intact, () => [s.chain_intact ? tag("good", "chain", "Receipts intact") : tag("bad", "x", "Receipts were tampered with")]);
 
   const waiting = new Set(pend.map(p => p.run));
@@ -258,15 +314,115 @@ function render() {
   // Ages are part of the key so "2m ago" stays honest.
   draw("runs", [shown.map(r => [r, waiting.has(r.run), ago(r.last_ts)]), s.max_usd_per_run, filter, q], () => shown.length
     ? shown.map(r => runRow(r, waiting, s.max_usd_per_run))
-    : [el("tr", {}, el("td", {colspan: 6, class: "empty"}, runs.length ? "No runs match this filter."
+    : [el("tr", {}, el("td", {colspan: 6, class: "empty"}, data.runs.length ? "No runs match. Try a longer period or another filter."
         : "No calls yet. Set your SDK base URL to " + location.origin + "/v1 and send one."))]);
   seen = new Map(runs.map(r => [r.run, r.last_seq]));
   $("more").hidden = match.length <= PAGE;
   $("all").textContent = showAll ? "Show fewer" : "Show all " + match.length + " runs";
 
-  draw("pending", pend, () => pend.length ? pend.map(approval) : [el("p", {class: "mute", style: "margin-top:8px"}, "Nothing is waiting. Calls to gated tools pause here until you decide.")]);
-  draw("feed", feed.map(e => [e.seq, ago(e.ts)]), () => feed.length ? feed.map(feedItem) : [el("li", {class: "mute", style: "display:block"}, "Calls and blocks appear here as they happen.")]);
+  $("ask").hidden = !pend.length;
+  draw("pending", pend, () => pend.map(approval));
+  draw("feed", feed.map(e => [e.seq, ago(e.ts)]), () => feed.length ? feed.map(feedItem) : [el("li", {class: "mute", style: "display:block"}, "Nothing in this period. Calls and blocks appear here as they happen.")]);
   document.title = pend.length ? "(" + pend.length + ") AgentFuse" : "AgentFuse";
+}
+
+const money = v => v === 0 ? "$0" : v < 0.01 ? "<$0.01" : "$" + v.toLocaleString("en", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const count = (n, one, many) => n.toLocaleString("en") + " " + (n === 1 ? one : many);
+const amount = (n, one, many) => [n.toLocaleString("en") + " ", el("small", {}, n === 1 ? one : many)];
+const share = (n, of) => of ? Math.round(100 * n / of) + "%" : "0%";
+const REASONS = {budget: "Over budget", loop: "Stuck in a loop", approval_denied: "Denied by a person", approval_expired: "No answer in time",
+  sensitive_data: "Private data refused", unscanned: "Could not be scanned"};
+
+function story(k) {
+  const when = RANGES[data.period][1];
+  if (!k.requests) return [when + (data.period ? ", your agents made no requests." : ", no requests. Point an agent at AgentFuse to see figures here.")];
+  return [when + ", your agents made ", el("b", {}, count(k.requests, "request", "requests")), ". AgentFuse removed private data from ",
+    el("b", {}, k.masked.toLocaleString("en")), " and stopped ", el("b", {}, k.stopped.toLocaleString("en")), "."];
+}
+
+function versus(now, before) {
+  if (before == null) return data.period ? "no earlier period to compare" : "";
+  const than = "than the previous " + RANGES[data.period][0];
+  if (!before) return now ? "none in the previous " + RANGES[data.period][0] : "";
+  const pct = Math.round(100 * (now - before) / before);
+  if (pct >= 200) return (now / before).toFixed(1) + " times the previous " + RANGES[data.period][0];
+  return pct === 0 ? "same as the previous " + RANGES[data.period][0] : Math.abs(pct) + "% " + (pct > 0 ? "more " : "less ") + than;
+}
+
+function kpiTiles(k, waiting) {
+  const a = k.approvals, b = k.before || {}, decided = a.approved + a.denied;
+  const wait = a.median_wait_s;
+  const top = Object.entries(k.kinds).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([kind]) => words(kind)).join(", ");
+  const tile = (label, value, ...notes) => el("div", {}, el("dt", {}, label), el("dd", {class: "v"}, value), notes.filter(Boolean).map(n => el("dd", {}, n)));
+  return [
+    tile("AI spend", money(k.spent_usd), k.runs ? money(k.spent_usd / k.runs) + " per agent run, " + count(k.runs, "run", "runs") : "no runs yet", versus(k.spent_usd, b.spent_usd)),
+    tile("Spend avoided", money(k.avoided_usd), "estimate: stopped requests at each run's average cost"),
+    tile("Private data removed", amount(k.masked, "request", "requests"), share(k.masked, k.requests) + " of all requests" + (top ? ", mostly " + top : ""),
+      k.unscanned ? count(k.unscanned, "request", "requests") + " held images or files that were not scanned" : ""),
+    tile("Stopped by AgentFuse", amount(k.stopped, "request", "requests"), share(k.stopped, k.requests) + " of all requests", versus(k.stopped, b.stopped)),
+    tile("Decided by people", amount(decided, "action", "actions"), a.approved + " approved, " + a.denied + " denied" + (a.expired ? ", " + a.expired + " timed out" : ""),
+      waiting ? waiting + " waiting now" : wait == null ? "" : "typical answer in " + (wait < 90 ? Math.max(1, Math.round(wait)) + "s" : Math.round(wait / 60) + " min")),
+  ];
+}
+
+function chartCards(k) {
+  const by = o => Object.entries(o).sort((x, y) => y[1] - x[1]);
+  const top = by(k.models), models = top.length > 6 ? [...top.slice(0, 5), ["Other models", top.slice(5).reduce((t, m) => t + m[1], 0)]] : top;
+  return [
+    columns("Requests", k, [["allowed", "Allowed", "--flow"], ["stopped", "Stopped", "--halt"]], n => n.toLocaleString("en")),
+    columns("AI spend", k, [["usd", "Spend", "--flow"]], money),
+    bars("Why requests were stopped", by(k.reasons).map(([r, n]) => [REASONS[r] || words(r), n]), n => n.toLocaleString("en"), "--halt", "Nothing was stopped in this period."),
+    bars("Spend by model", models, money, "--flow", "No spend in this period."),
+  ];
+}
+
+const card = (title, legend, ...body) => el("section", {class: "chart", "aria-label": title}, el("header", {}, el("h2", {}, title), legend), body);
+const asTable = (head, rows) => el("details", {}, el("summary", {}, "Show as table"), el("div", {class: "scroll"}, el("table", {class: "plain"},
+  el("thead", {}, el("tr", {}, head.map(h => el("th", {scope: "col"}, h)))), el("tbody", {}, rows.map(r => el("tr", {}, r.map(c => el("td", {}, c))))))));
+
+function bars(title, rows, fmt, color, empty) {
+  if (!rows.length) return card(title, null, el("p", {class: "mute", style: "margin-top:14px"}, empty));
+  const max = Math.max(...rows.map(r => r[1])) || 1;
+  return card(title, null, el("div", {class: "bars", style: "--c:var(" + color + ")"}, rows.flatMap(([label, v]) =>
+    [el("span", {}, label), el("i", {style: "width:" + 100 * v / max + "%"}), el("b", {}, fmt(v))])));
+}
+
+function columns(title, k, series, fmt) {
+  const total = b => series.reduce((t, [key]) => t + b[key], 0);
+  const max = Math.max(...k.series.map(total));
+  if (!max) return card(title, null, el("p", {class: "mute", style: "margin-top:14px"}, "Nothing in this period."));
+  // A clean top: 1, 2 or 5 times a power of ten, in two or more whole steps.
+  let step = 10 ** Math.floor(Math.log10(max / 2)); step *= [1, 2, 5, 10].find(m => max / (step * m) <= 3);
+  if (series.length > 1) step = Math.max(1, step);
+  const ceiling = Math.ceil(max / step - 1e-9) * step, hourly = k.bucket === 3600;
+  const name = b => new Date(b.ts * 1000).toLocaleString("en", hourly ? {hour: "numeric"} : {month: "short", day: "numeric"});
+  const every = Math.ceil(k.series.length / 6);
+  const cols = k.series.map((b, i) => el("div", {class: "col"},
+    series.slice().reverse().filter(([key]) => b[key]).map(([key,, c]) => el("i", {style: "height:" + 100 * b[key] / ceiling + "%;--c:var(" + c + ")"})),
+    (k.series.length - 1 - i) % every ? null : el("span", {}, name(b))));
+  const axis = [];
+  for (let v = 0; v <= ceiling + step / 2; v += step) axis.push(el("div", {class: "grid", style: "bottom:" + 100 * v / ceiling + "%"},
+    el("span", {}, series.length > 1 ? fmt(v) : v === 0 ? "$0" : "$" + +v.toPrecision(2))));
+  const plot = el("div", {class: "plot", tabindex: 0, role: "group", "aria-label": title + " over time. Use the left and right arrow keys to read each " + (hourly ? "hour" : "period") + "."}, axis, cols);
+  let at = -1;
+  const show = i => {
+    cols[at]?.classList.remove("on"); at = i; const b = k.series[i], tip = $("tip");
+    if (!b) { tip.hidden = true; return; }
+    cols[i].classList.add("on");
+    tip.replaceChildren(el("div", {}, name(b)), ...series.map(([key, label]) => el("div", {}, el("b", {}, fmt(b[key])), label.toLowerCase())));
+    tip.hidden = false;
+    const c = cols[i].getBoundingClientRect(), t = tip.getBoundingClientRect();
+    tip.style.left = Math.min(innerWidth - t.width - 8, Math.max(8, c.x + c.width / 2 - t.width / 2)) + "px";
+    tip.style.top = Math.max(8, c.y - t.height - 8) + "px";
+  };
+  cols.forEach((c, i) => c.onpointerenter = () => show(i));
+  plot.onpointerleave = plot.onblur = () => show(-1);
+  plot.onkeydown = e => {
+    const d = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+    if (d) { e.preventDefault(); show(Math.min(cols.length - 1, Math.max(0, at < 0 ? cols.length - 1 : at + d))); }
+  };
+  return card(title, series.length > 1 ? series.map(([, label, c]) => el("span", {class: "key", style: "--c:var(" + c + ")"}, label)) : null, plot,
+    asTable([hourly ? "Hour" : "From", ...series.map(x => x[1])], k.series.filter(total).map(b => [name(b), ...series.map(([key]) => fmt(b[key]))])));
 }
 
 // Which guard cut this run's wire, or "" if current still flows.
