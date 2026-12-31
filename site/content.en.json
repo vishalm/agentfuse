@@ -4,7 +4,7 @@
   "repo_url": "https://github.com/vishalm/agentfuse",
   "last_reviewed": "2026-12-31",
   "author": "Vishal Mishra",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "meta_title": "AgentFuse: stop AI agents from leaking PII, looping and acting without approval",
   "meta_description": "AgentFuse is an open-source, zero-dependency proxy for OpenAI and Anthropic that masks PII, kills runaway agent runs and holds risky tool calls for human approval. Change one base URL.",
   "nav_github": "GitHub",
