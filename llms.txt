@@ -1,0 +1,16 @@
+# AgentFuse
+
+> AgentFuse is an open-source, zero-dependency Python proxy that sits between an AI agent and the OpenAI or Anthropic API. It masks PII before prompts leave the network, stops agent runs that exceed a dollar budget or repeat the same tool call, holds risky tool calls for human approval, and writes a SHA-256 hash-chained receipt of every call. Teams adopt it by changing one base URL. License: MIT. Author: Vishal Mishra. Last reviewed: 2026-12-31.
+
+## Docs
+- [README](https://github.com/vishalm/agentfuse/blob/main/README.md): what it is, install, framework snippets, configuration, FAQ, known limits
+- [Source](https://github.com/vishalm/agentfuse/blob/main/agentfuse.py): the whole proxy in one file
+- [No-key demo](https://github.com/vishalm/agentfuse/tree/main/demo): docker compose -f demo/compose.yaml run --rm agent
+
+## Key facts
+- Install: docker run -p 8787:8787 ghcr.io/vishalm/agentfuse:latest
+- OpenAI base URL: http://localhost:8787/v1 ; Anthropic base URL: http://localhost:8787
+- Per-run budget via the X-AgentFuse-Run header; default cap 5 USD
+- Blocked calls return HTTP 403 with error.type "agentfuse_blocked" and code budget, loop, approval_denied or approval_expired
+- PII detected: emails, card numbers (Luhn), IBANs (mod-97), Emirates IDs, US SSNs, phone numbers, IPv4, API keys, JWTs
+- Measured overhead: about 3 ms per call
