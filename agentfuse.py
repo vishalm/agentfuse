@@ -26,8 +26,9 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, unquote
 
 # USD per 1M tokens (input, output). Longest model-name prefix wins.
 # Override or extend with AGENTFUSE_PRICES='{"my-model": [1, 2]}'.
@@ -333,6 +334,27 @@ class Store:
             prev = h
         return True
 
+    def stats(self) -> dict:
+        (runs, spent, blocked, saved), = self.q(
+            "SELECT COUNT(*), COALESCE(SUM(spent),0), COALESCE(SUM(blocked_calls),0), COALESCE(SUM(saved),0) FROM runs")
+        killed = self.q("SELECT id, killed, spent FROM runs WHERE killed IS NOT NULL ORDER BY rowid DESC LIMIT 50")
+        return {"runs": runs, "spent_usd": spent, "blocked_calls": blocked, "saved_usd_estimate": saved,
+                "chain_intact": self.verify_chain(),
+                "killed_runs": [{"run": r, "reason": k, "spent_usd": s} for r, k, s in killed]}
+
+    def runs(self) -> list:
+        rows = self.q("SELECT r.id, r.spent, r.calls, r.blocked_calls, r.saved, r.killed,"
+                      " (SELECT MAX(ts) FROM events e WHERE e.run = r.id) AS last"
+                      " FROM runs r ORDER BY last DESC LIMIT 200")
+        return [dict(zip(("run", "spent_usd", "calls", "blocked_calls", "saved_usd", "killed", "last_ts"), r))
+                for r in rows]
+
+    def pending(self, max_age: float = float("inf")) -> list:
+        # Older rows have no waiter left (timed out, or the process restarted mid-wait).
+        return [{"id": i, "run": r, "calls": json.loads(c), "ts": ts} for i, r, c, ts in
+                self.q("SELECT id, run, calls, ts FROM approvals WHERE status='pending' AND ts > ? ORDER BY ts",
+                       time.time() - max_age)]
+
     def decide(self, aid: str, status: str, by: str) -> str | None:
         self.q("UPDATE approvals SET status=?, decided_ts=?, decided_by=? WHERE id=? AND status='pending'",
                status, time.time(), by, aid)
@@ -412,22 +434,20 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/health":
             return self.send_json(200, {"ok": True})
+        if path in ("/agentfuse", "/agentfuse/", "/agentfuse/dashboard"):
+            return self.send(200, DASHBOARD, "text/html; charset=utf-8",
+                             [("Cache-Control", "no-store"), ("X-Frame-Options", "DENY"),
+                              ("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline';"
+                               " script-src 'unsafe-inline'; img-src data:")])
         if path.startswith("/agentfuse/approve/"):
             return self.approval_page(path.rsplit("/", 1)[1])
-        if path.startswith("/agentfuse/runs/") and path.endswith("/receipt"):
+        live = lambda: self.store.pending(self.cfg.approval_timeout)  # noqa: E731
+        admin = {"/agentfuse/stats": lambda: {**self.store.stats(), "pending_approvals": len(live())},
+                 "/agentfuse/runs": self.store.runs, "/agentfuse/approvals": live}
+        if path in admin or (path.startswith("/agentfuse/runs/") and path.endswith("/receipt")):
             if self.admin_ok():
-                self.send_json(200, self.store.receipt(path[len("/agentfuse/runs/"):-len("/receipt")]))
-            return
-        if path == "/agentfuse/stats":
-            if self.admin_ok():
-                (runs, spent, blocked, saved), = self.store.q(
-                    "SELECT COUNT(*), COALESCE(SUM(spent),0), COALESCE(SUM(blocked_calls),0),"
-                    " COALESCE(SUM(saved),0) FROM runs")
-                killed = self.store.q("SELECT id, killed, spent FROM runs WHERE killed IS NOT NULL"
-                                      " ORDER BY rowid DESC LIMIT 50")
-                self.send_json(200, {"runs": runs, "spent_usd": spent, "blocked_calls": blocked,
-                                     "saved_usd_estimate": saved, "chain_intact": self.store.verify_chain(),
-                                     "killed_runs": [{"run": r, "reason": k, "spent_usd": s} for r, k, s in killed]})
+                run = unquote(path[len("/agentfuse/runs/"):-len("/receipt")]) if path not in admin else None
+                self.send_json(200, admin[path]() if run is None else self.store.receipt(run))
             return
         self.proxy()
 
@@ -613,6 +633,9 @@ class Handler(BaseHTTPRequestHandler):
         resp.close()
         self.send(resp.status, out, resp.headers.get("Content-Type", "application/json"),
                   [(k, v) for k, v in resp.headers.items() if k.lower() not in HOP_HEADERS | {"content-type"}])
+
+
+DASHBOARD = (Path(__file__).with_name("dashboard.html")).read_bytes()
 
 
 def make_server(cfg: Config, addr: tuple[str, int]) -> ThreadingHTTPServer:

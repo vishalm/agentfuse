@@ -346,6 +346,49 @@ class ProxyTest(unittest.TestCase):
         self.assertGreater(stats["saved_usd_estimate"], 1)
         self.assertEqual(stats["killed_runs"][0]["reason"], "budget")
 
+    # ---------------------------------------------------------- dashboard
+
+    def test_dashboard_served_without_data_and_locked_down(self):
+        req = urllib.request.Request(self.url + "/agentfuse/dashboard")
+        with urllib.request.urlopen(req, timeout=5) as r:
+            page, headers = r.read().decode(), dict(r.headers)
+        self.assertIn("<title>AgentFuse</title>", page)
+        self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+        self.assertNotIn("innerHTML", page)  # all data goes through textContent
+        self.assertNotRegex(page, "[\u2013\u2014]")
+
+    def test_runs_and_pending_endpoints(self):
+        Fake.replies += [openai_reply(), openai_reply(tool_calls=[("issue_refund", {"amount": 5})])]
+        self.call(self.chat("a"), run="team/a b")
+        self.cfg.approval_timeout = 2
+        t = threading.Thread(target=self.call, args=(self.chat("refund"),), kwargs={"run": "r9"})
+        t.start()
+        for _ in range(40):
+            pending = json.loads(self.get("/agentfuse/approvals")[1])
+            if pending:
+                break
+            time.sleep(0.05)
+        self.assertEqual(pending[0]["run"], "r9")
+        self.assertEqual(pending[0]["calls"], [{"tool": "issue_refund", "args": {"amount": 5}}])
+        self.assertEqual(json.loads(self.get("/agentfuse/stats")[1])["pending_approvals"], 1)
+        t.join()
+        runs = {r["run"]: r for r in json.loads(self.get("/agentfuse/runs")[1])}
+        self.assertEqual(runs["team/a b"]["calls"], 1)
+        self.assertIsNotNone(runs["team/a b"]["last_ts"])
+        # run ids with slashes and spaces survive URL encoding
+        status, body = self.get("/agentfuse/runs/team%2Fa%20b/receipt")
+        self.assertEqual(json.loads(body)["run"], "team/a b")
+
+    def test_orphaned_approvals_are_hidden(self):
+        self.px.store.q("INSERT INTO approvals VALUES ('old','r','[]','pending',?,NULL,NULL)", time.time() - 60)
+        self.px.store.q("INSERT INTO approvals VALUES ('new','r','[]','pending',?,NULL,NULL)", time.time())
+        self.assertEqual([a["id"] for a in json.loads(self.get("/agentfuse/approvals")[1])], ["new"])
+
+    def test_list_endpoints_need_token(self):
+        for path in ("/agentfuse/runs", "/agentfuse/approvals"):
+            self.assertEqual(self.get(path, token="nope")[0], 401)
+
     # ------------------------------------------------------- pass-through
 
     def test_upstream_errors_pass_through(self):

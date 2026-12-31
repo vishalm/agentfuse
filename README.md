@@ -1,6 +1,6 @@
 # AgentFuse
 
-**AgentFuse is a single-file, zero-dependency proxy that sits between your AI agent and the OpenAI or Anthropic API. It strips PII before prompts leave your network, kills runaway agent runs (too much spend or a repeated tool call), holds risky tool calls until a human approves, and writes a tamper-evident receipt of every call.** You turn it on by changing one base URL.
+**AgentFuse is a zero-dependency proxy that sits between your AI agent and the OpenAI or Anthropic API. It strips PII before prompts leave your network, kills runaway agent runs (too much spend or a repeated tool call), holds risky tool calls until a human approves, and writes a tamper-evident receipt of every call.** You turn it on by changing one base URL.
 
 ```
 your agent  ->  AgentFuse (sanitize, budget, loop, approve, receipt)  ->  OpenAI / Anthropic
@@ -58,10 +58,16 @@ Every setting is optional. See `.env.example`.
 | `AGENTFUSE_DB` | `agentfuse.db` | SQLite path (`/data/agentfuse.db` in the container) |
 | `HOST`, `PORT` | `127.0.0.1`, `8787` | Listen address |
 
+## Dashboard
+
+Open `http://localhost:8787/agentfuse/dashboard` and sign in with `AGENTFUSE_ADMIN_TOKEN`. It shows spend, estimated savings, blocked calls and whether the receipt log is intact, lists runs with their status, lets you approve or deny waiting tool calls, and opens any run's receipt. It refreshes every 4 seconds. The token is kept only for the browser tab (`sessionStorage`).
+
 ## Admin endpoints
 
 ```bash
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/stats
+curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/runs
+curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/approvals
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/runs/<run>/receipt
 ```
 
@@ -78,7 +84,7 @@ curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/
 ## Development
 
 ```bash
-python -m unittest -v              # 34 end-to-end tests against a fake upstream, no network
+python -m unittest -v              # 38 end-to-end tests against a fake upstream, no network
 docker compose --profile dev up    # source bind-mounted; restart the container to pick up edits
 ```
 
