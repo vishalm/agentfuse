@@ -19,12 +19,12 @@
   "video_label": "AgentFuse launch video: a looping agent, leaked card number and unapproved refund, each stopped by AgentFuse",
   "guards_title": "Four guards, one base URL",
   "guards": [
-    {"icon": "shield", "title": "PII sanitizer", "body": "Emails, card numbers (Luhn-checked), IBANs (mod-97 checked), Emirates IDs, US SSNs, phone numbers, IP addresses, API keys and JWTs become placeholders like [EMAIL_1] before the request leaves. The real values come back in the reply."},
+    {"icon": "shield", "title": "PII sanitizer", "body": "Emails, phones, cards, IBANs, national IDs, labelled names and addresses, passwords, private keys and API keys become placeholders like [EMAIL_1] before the request leaves. The real values come back in the reply, streams included."},
     {"icon": "coin", "title": "Budget kill-switch", "body": "Every call is priced from the provider's reported usage. Once a run passes its dollar cap, the next call gets a 403. Unknown models are priced high, never free."},
     {"icon": "loop", "title": "Loop kill-switch", "body": "The same tool called with the same arguments three times in one conversation stops the run. Argument order does not fool it."},
     {"icon": "hand", "title": "Human approval gate", "body": "Calls to tools you tag, like issue_refund or send_email, wait for a person to click Approve in the dashboard or a Slack or Teams link. No answer means deny."},
     {"icon": "chain", "title": "Tamper-evident receipts", "body": "Every call, with PII already removed, is written to a SHA-256 hash chain. Edit or delete a row and the receipt shows it."},
-    {"icon": "bolt", "title": "About 3 ms overhead", "body": "Measured per call on a laptop, including the receipt write. One file, standard library only, nothing to audit but itself."}
+    {"icon": "bolt", "title": "Milliseconds of overhead", "body": "About 3 ms per call plus 0.5 ms per KB of prompt, measured on a laptop. One file, standard library only, nothing to audit but itself."}
   ],
   "how_title": "How it works",
   "how_answer": "Point your SDK at AgentFuse instead of the provider. Your API key passes through untouched and is never stored.",
@@ -46,8 +46,8 @@
   "faq": [
     {"q": "What is AgentFuse?", "a": "AgentFuse is an open-source proxy that sits between an AI agent and the OpenAI or Anthropic API. It masks PII, stops runaway runs, holds risky tool calls for human approval and writes tamper-evident receipts."},
     {"q": "Does AgentFuse store my OpenAI or Anthropic API key?", "a": "No. It forwards your Authorization or x-api-key header to the provider and never writes it to disk or logs."},
-    {"q": "How much latency does AgentFuse add?", "a": "About 3 ms per call on a laptop, including the SQLite receipt write. Model calls take hundreds of milliseconds to seconds."},
-    {"q": "Does AgentFuse work with streaming?", "a": "Yes. Streams are passed through live and metered. A stream that may call a gated tool is buffered so it can be held for approval. Placeholders are not restored inside streams."},
+    {"q": "How much latency does AgentFuse add?", "a": "About 0.5 ms per KB of prompt text for the sanitizer (5 ms for 10 KB, 50 ms for 100 KB, measured on a laptop), plus about 3 ms for proxying and the receipt write."},
+    {"q": "Does AgentFuse work with streaming?", "a": "Yes. Streams are passed through live and metered. A stream that may call a gated tool is buffered so it can be held for approval. Real values are put back inside the stream, even when a placeholder is split across chunks."},
     {"q": "Which frameworks does AgentFuse support?", "a": "Anything that lets you set a base URL: the OpenAI and Anthropic SDKs, LangChain, CrewAI, the Vercel AI SDK and any OpenAI-compatible client."},
     {"q": "Does any data leave my network?", "a": "Only the sanitized request to the model provider you already use, plus an approval webhook if you configure one. That webhook carries the run id, tool names and a link, never arguments. There is no telemetry."},
     {"q": "Is AgentFuse free?", "a": "Yes. It is MIT licensed and self-hosted."}

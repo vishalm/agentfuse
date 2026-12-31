@@ -13,4 +13,4 @@ You will get an acknowledgement within 3 working days. Fixes ship as a patch rel
 
 In scope: PII leaking past the sanitizer, bypassing a budget, loop or approval gate, admin token or approval-link bypass, receipt-chain forgery, injection in the dashboard.
 
-Out of scope: denial of service by a client that already holds a valid provider key, and pattern classes the README lists as not detected (names, street addresses).
+Out of scope: denial of service by a client that already holds a valid provider key, and gaps the README lists under Known limits (unlabelled names, text inside images and files).
