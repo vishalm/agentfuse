@@ -1,0 +1,11 @@
+name: Feature request
+description: A guard, provider or integration you need
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: {label: The problem, description: "What went wrong, or nearly went wrong, with your agent?"}
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes: {label: What would help}
