@@ -24,7 +24,7 @@ One base URL change. One Python file. Zero dependencies.
 
 AgentFuse is an open-source proxy that sits between your AI agent and the OpenAI or Anthropic API. It does four things on every call:
 
-1. **Masks personal data** (emails, card numbers, IBANs, phone numbers, national IDs, API keys) before the prompt leaves your network, and puts the real values back in the reply.
+1. **Masks personal data** (emails, card numbers, bank details, phone numbers, national IDs, labelled names and addresses, passwords, API keys) before the prompt leaves your network, and puts the real values back in the reply.
 2. **Kills runaway runs** that pass a dollar budget or repeat the same tool call.
 3. **Holds risky tool calls** (refunds, emails, deletes) until a human clicks Approve.
 4. **Writes a tamper-evident receipt** of every call for audits.
@@ -168,7 +168,7 @@ flowchart LR
 
 | Guard | What happens |
 |---|---|
-| **PII sanitizer** | Emails, cards (Luhn-checked), IBANs (mod-97 checked), Emirates IDs, US SSNs, phone numbers, IPv4 addresses, API keys and JWTs become `[EMAIL_1]`, `[CARD_1]` and so on. The same value always gets the same placeholder, so the model can still reason about it. Signed thinking blocks and images are never touched. |
+| **PII sanitizer** | Personal data and credentials become `[EMAIL_1]`, `[CARD_1]` and so on, and come back in the reply, streams included. The same value always gets the same placeholder, so the model can still reason about it. See [What the sanitizer catches](#what-the-sanitizer-catches). |
 | **Budget kill-switch** | Each call is priced from the usage the provider reports. Once a run passes `AGENTFUSE_MAX_USD_PER_RUN`, its next call gets `403 budget`. Unknown models are priced high, never free. If a provider reports no usage, the cost is estimated. |
 | **Loop kill-switch** | The same tool with the same arguments `AGENTFUSE_LOOP_LIMIT` times in one conversation gets `403 loop`. Argument key order does not matter. |
 | **Approval gate** | Calls to tools in `AGENTFUSE_GATED_TOOLS` are held. Approve or deny in the dashboard or from a Slack or Teams link. No answer before the timeout means deny. Opening a link never approves; a button press does. |
@@ -188,6 +188,38 @@ except openai.PermissionDeniedError as e:
     log.warning("AgentFuse stopped the run: %s", e)
 ```
 
+## What the sanitizer catches
+
+| Group | Detected |
+|---|---|
+| **Contact** | Emails (also URL-encoded), international and US phone numbers, labelled local numbers, US and UK style street addresses, PO boxes |
+| **Money** | Cards (network prefix and Luhn), IBANs (mod-97), labelled account and routing numbers, CVVs, PINs, one-time codes |
+| **Identity** | US SSN, Emirates ID, Aadhaar (Verhoeff), Indian PAN, UK NINO, and labelled passports, driver licences, medical record numbers and dates of birth |
+| **Names** | When something says it is a name: `Customer name: Jane Doe`, `my name is ...`, `Dr. ...`, or a JSON field such as `first_name` |
+| **Credentials** | Keys for OpenAI, Anthropic, AWS, Google, GitHub, GitLab, Stripe, Slack, npm, PyPI, Hugging Face, SendGrid, Shopify and DigitalOcean, JWTs, bearer tokens, PEM private keys, passwords in URLs, `password=...` |
+| **Network** | IPv4 and IPv6 (loopback is left alone), MAC addresses |
+
+- **It reads structure, not only text.** Tool arguments and JSON tool results are parsed, so `{"password": "correct horse"}` is masked because of its field name.
+- **Found once, masked everywhere.** A labelled name or password is masked in the rest of the request too.
+- **Originals stay in memory.** They are never written to disk. Receipts are always sanitized, including PII the model produced itself.
+- **What it cannot read, it reports.** Images, PDFs, audio and file uploads are listed as `unscanned` in the receipt or log. Set `AGENTFUSE_BLOCK_UNSCANNED=on` to refuse them.
+
+Make it yours:
+
+```bash
+AGENTFUSE_PATTERNS='{"EMPLOYEE_ID": "EMP-\\d{6}", "PROJECT": "Bluebird|Nightjar"}'   # your own identifiers
+AGENTFUSE_ALLOW='.*@mycompany\.com|support@.*'                                       # never mask these
+AGENTFUSE_BLOCK_KINDS=SECRET,PRIVATE_KEY                                             # refuse, do not just mask
+```
+
+Use it without the proxy. The exit code is 1 if anything was masked, so it can gate CI or a commit hook:
+
+```bash
+python agentfuse.py scan < transcript.txt > clean.txt
+```
+
+Every kind has labelled examples in [`test_sanitizer.py`](test_sanitizer.py), along with lookalikes that must be left alone. One miss fails CI. It is a regression suite, not a measured recall rate on real-world data: test it on your own before you rely on it.
+
 ## Configuration
 
 Every setting is optional. See [`.env.example`](.env.example).
@@ -202,6 +234,10 @@ Every setting is optional. See [`.env.example`](.env.example).
 | `AGENTFUSE_PUBLIC_URL` | `http://localhost:8787` | Base URL used in approval links |
 | `AGENTFUSE_ADMIN_TOKEN` | empty | Token for the dashboard and admin API. Empty means they are off. |
 | `AGENTFUSE_SANITIZE` | `on` | `off` sends prompts as they are (a warning is logged) |
+| `AGENTFUSE_PATTERNS` | `{}` | JSON, `{"KIND": "regex"}`: extra values to mask |
+| `AGENTFUSE_ALLOW` | empty | Regex. A value that fully matches is never masked |
+| `AGENTFUSE_BLOCK_KINDS` | empty | Comma list of kinds that get `403 sensitive_data` instead of masking |
+| `AGENTFUSE_BLOCK_UNSCANNED` | `off` | `on` refuses images, files and uploads with `403 unscanned` |
 | `AGENTFUSE_OPENAI_URL` | `https://api.openai.com` | Any OpenAI-compatible upstream |
 | `AGENTFUSE_ANTHROPIC_URL` | `https://api.anthropic.com` | Upstream for `/v1/messages*` |
 | `AGENTFUSE_PRICES` | built in | JSON, `{"model-prefix": [input_usd_per_1M, output_usd_per_1M]}` |
@@ -227,10 +263,10 @@ curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/
 It forwards your `Authorization` or `x-api-key` header to the provider and never writes it to disk or logs.
 
 **How much latency does it add?**
-About 3 ms per call on a laptop (Docker on macOS, SQLite write included), measured against a local fake provider. Model calls take hundreds of milliseconds to seconds, so this is noise.
+About 0.5 ms per KB of prompt text for the sanitizer (5 ms for 10 KB, 50 ms for 100 KB, measured on a laptop), plus about 3 ms for proxying and the receipt write.
 
 **Does it work with streaming?**
-Yes. Streams are passed through live and metered. A stream that might call a gated tool is buffered so it can be held for approval. Placeholders are not swapped back inside streams; see Known limits.
+Yes. Streams are passed through live and metered. A stream that might call a gated tool is buffered so it can be held for approval. Real values are put back inside the stream, even when a placeholder is split across chunks.
 
 **Does any data leave my network?**
 Only the sanitized request to the provider you already use, plus the approval webhook if you set one (run id, tool names and link only). There is no telemetry.
@@ -243,16 +279,18 @@ No. It does not do routing, caching or fallbacks. It does one job, guarding agen
 
 ## Known limits
 
-- Placeholders are not restored inside streamed replies, because one can be split across chunks. Turn off streaming for calls whose output must carry the real PII.
 - A streamed loop is caught on the next call, not mid-stream.
 - The budget is checked before each call, so one call can overshoot the cap by its own cost.
-- Detection is pattern-based: personal names and street addresses are not detected.
+- Detection is rules, not a language model. A name with nothing around it to say so ("Sarah Connor can't log in"), a CSV column of names, or an address in an unusual format gets through. Add known values with `AGENTFUSE_PATTERNS`.
+- Text inside images, PDFs, audio and uploaded files is not read.
+- Batch results keep their placeholders: they arrive long after the request.
+- After a restart, or on another replica, replies in an OpenAI Responses conversation started earlier keep placeholders for the older values.
 - One process, one SQLite file. Fine for a team; move spend tracking to Postgres or Redis for many replicas.
 
 ## Roadmap
 
 - [ ] Amazon Bedrock and Google Gemini native APIs
-- [ ] Opt-in name and address detection
+- [ ] Opt-in model-based detection for names and addresses in free text
 - [ ] Postgres or Redis backend for multi-replica deployments
 - [ ] PDF export of receipts for audits
 - [ ] Approval links over WhatsApp and email
@@ -264,7 +302,7 @@ Want one of these sooner? [Open an issue](https://github.com/vishalm/agentfuse/i
 
 ```bash
 python site/build.py               # website into site/dist (copy lives in site/content.en.json)
-python -m unittest -v              # 38 end-to-end tests against a fake upstream, no network
+python -m unittest -v              # proxy tests and sanitizer evals against a fake upstream, no network
 docker compose --profile dev up    # source bind-mounted; restart the container to pick up edits
 ```
 

@@ -3,7 +3,7 @@
 Thanks for helping. AgentFuse stays small on purpose, so a few ground rules:
 
 - **Zero runtime dependencies.** `agentfuse.py` uses only the Python standard library. CI enforces this.
-- **Every behaviour change comes with a test** in `test_agentfuse.py`. Tests run against a fake upstream: no network, no API keys.
+- **Every behaviour change comes with a test** in `test_agentfuse.py`, or `test_sanitizer.py` for detection (add both a value to mask and a lookalike to keep). Tests run against a fake upstream: no network, no API keys.
 - **Fail closed.** When the proxy cannot tell whether something is safe (unknown model price, missing usage, approval timeout), it must block or overestimate, never allow or assume free.
 - **No em or en dashes, no emoji** in code, docs or UI. Use inline SVG for icons. CI checks the dashes.
 
