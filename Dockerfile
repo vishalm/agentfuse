@@ -1,7 +1,7 @@
 FROM python:3.13-slim AS base
 RUN useradd --create-home --uid 10001 agentfuse && mkdir /data && chown agentfuse /data
 WORKDIR /app
-COPY agentfuse.py .
+COPY agentfuse.py dashboard.html ./
 USER agentfuse
 ENV HOST=0.0.0.0 PORT=8787 AGENTFUSE_DB=/data/agentfuse.db PYTHONUNBUFFERED=1
 EXPOSE 8787
