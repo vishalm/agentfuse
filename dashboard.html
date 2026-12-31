@@ -5,53 +5,108 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AgentFuse</title>
 <style>
-:root{--bg:#f7f7f5;--card:#fff;--ink:#16181d;--mute:#6b7280;--line:#e5e7eb;--ok:#14804a;--bad:#b42318;--warn:#b54708;--accent:#3538cd;--chip:#f2f4f7}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--ink:#e6e8ee;--mute:#9aa3b2;--line:#262b36;--ok:#3ccb7f;--bad:#f97066;--warn:#fdb022;--accent:#8098f9;--chip:#202532}}
+:root{--ground:#dfe8e6;--panel:#f3f7f5;--well:#e7eeec;--line:#c0cfcc;--ink:#12302f;--mute:#4b6664;--copper:#a9501c;--cut:#b3261e;--ok:#17694f;--on:#fff;--glow:rgba(169,80,28,.16);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--ground:#0d2428;--panel:#143036;--well:#0f292e;--line:#2b4f56;--ink:#e6f0ec;--mute:#96b3b1;--copper:#f0a267;--cut:#ff8577;--ok:#7dd6b0;--on:#0d2428;--glow:rgba(240,162,103,.16);color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-header{display:flex;align-items:center;gap:10px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--card)}
-header h1{font-size:16px;margin:0;font-weight:650;letter-spacing:-.01em}
-header .sp{flex:1}
+body{margin:0;background:var(--ground);color:var(--ink);font:14px/1.45 "Avenir Next",Avenir,"Segoe UI Variable Text","Segoe UI",Roboto,"Noto Sans",sans-serif}
+h1,h2,p{margin:0}
 .mute{color:var(--mute)}
-main{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-.kpi .l{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
-.kpi .v{font-size:26px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
-section{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:20px;overflow:hidden}
-section h2{font-size:13px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
-table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:9px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
-th{font-size:12px;color:var(--mute);font-weight:500}
-td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
-tbody tr:last-child td{border-bottom:0}
-tbody tr.click{cursor:pointer}
-tbody tr.click:hover{background:var(--chip)}
-.wrap{overflow-x:auto}
-.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:12px;background:var(--chip)}
-.chip.ok{color:var(--ok)}.chip.bad{color:var(--bad)}.chip.warn{color:var(--warn)}
-.empty{padding:18px 16px;color:var(--mute)}
-button,input{font:inherit}
-button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:7px;padding:6px 12px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
-button.ok{background:var(--ok);border-color:var(--ok);color:#fff}
-button.bad{background:var(--bad);border-color:var(--bad);color:#fff}
-button:focus-visible,input:focus-visible,tr.click:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.appr{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
-.appr:last-child{border-bottom:0}
-.appr pre{flex:1;min-width:240px}
-pre{margin:0;background:var(--chip);border-radius:7px;padding:10px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto}
-#login{max-width:380px;margin:12vh auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px}
-#login input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);margin:10px 0 12px}
-#err{color:var(--bad);min-height:1.4em;font-size:13px}
-#drawer{position:fixed;inset:0 0 0 auto;width:min(720px,100%);background:var(--card);border-left:1px solid var(--line);box-shadow:-12px 0 40px rgba(0,0,0,.15);transform:translateX(100%);visibility:hidden;transition:transform .2s,visibility .2s;display:flex;flex-direction:column}
-#drawer.open{transform:none;visibility:visible}
-#drawer .top{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
-#drawer .body{overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
-.ev{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
-.ev .h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:13px}
-details summary{cursor:pointer;color:var(--mute);font-size:12px;margin:6px 0}
 svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 [hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:transparent;border-radius:6px;padding:6px 12px;display:inline-flex;gap:6px;align-items:center;justify-content:center}
+button:hover{border-color:var(--mute)}
+button:disabled{opacity:.5;cursor:default}
+button.go{background:var(--ok);border-color:var(--ok);color:var(--on);font-weight:600}
+button.no{border-color:var(--cut);color:var(--cut);font-weight:600}
+:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+.good{color:var(--ok)}.bad{color:var(--cut)}.hot{color:var(--copper)}
+.tag{display:inline-flex;align-items:center;gap:5px}
+
+header{display:flex;align-items:center;gap:20px;padding:14px 28px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700}
+.brand svg{width:26px;height:26px;color:var(--copper)}
+header .sp{flex:1}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;padding:8px 28px 48px;max-width:1680px;margin:0 auto;align-items:start}
+
+.sum{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 44px;align-items:baseline;padding:6px 0 4px}
+.sum b{font-size:30px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-right:7px}
+
+.board{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+.bar{display:flex;align-items:center;gap:10px 14px;padding:14px 18px;flex-wrap:wrap}
+h2{font-size:16px;font-weight:650}
+.bar .sp{flex:1}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:5px 11px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.seg button:focus-visible{outline-offset:-3px}
+#find{background:var(--well);border:1px solid var(--line);border-radius:7px;padding:5px 10px;width:170px}
+.wrap{overflow-x:auto}
+table{width:100%;min-width:780px;border-collapse:collapse;table-layout:fixed}
+th{font-weight:500;color:var(--mute);font-size:13px;padding:8px 6px;border-block:1px solid var(--line);background:var(--well)}
+th:first-child{width:25%;text-align:left;padding-left:18px}
+td{height:78px;padding:0;position:relative;text-align:center;vertical-align:top}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--well)}
+tbody tr+tr td{border-top:1px solid var(--line)}
+td.who{text-align:left;padding:16px 12px 0 18px;vertical-align:top}
+td.who button{border:0;padding:0;font-weight:650;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+td.who span{font-size:12.5px}
+
+/* The wire: copper while current flows, cut at the guard that stopped the run. */
+.g::before{content:"";position:absolute;top:28px;left:0;right:0;height:2px;background:var(--copper)}
+.g.cut::before{right:50%;margin-right:26px}
+.g.dead::before{background:repeating-linear-gradient(90deg,var(--line) 0 5px,transparent 5px 11px)}
+.g.wait::before{background:linear-gradient(90deg,var(--copper) 50%,transparent 50%)}
+.g.end::before{right:50%}
+.node{position:relative;margin:13px auto 0;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--panel);border:2px solid var(--copper);color:var(--copper)}
+.dead .node{border-color:var(--line);color:var(--mute)}
+.cut .node{border-color:var(--cut);color:var(--on);background:var(--cut)}
+.wait .node{background:var(--copper);color:var(--on);animation:hold 1.6s ease-in-out infinite}
+.fuse{width:62px;border-radius:8px;overflow:hidden;height:22px;margin-top:17px}
+.fuse i{position:absolute;inset:0 auto 0 0;background:var(--copper);opacity:.55}
+.cut .fuse i{display:none}
+.cap{font-size:12px;line-height:1.25;color:var(--mute);padding:4px 4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fuse+.cap{padding-top:8px}
+.cut .cap{color:var(--cut);font-weight:600}.wait .cap{color:var(--copper);font-weight:600}
+.live .g:not(.dead):not(.cut)::after{content:"";position:absolute;top:26px;left:0;width:18px;height:6px;border-radius:3px;background:var(--copper);opacity:0;animation:flow .45s linear calc(var(--i)*.4s) 2}
+@keyframes flow{0%{left:0;opacity:1}100%{left:calc(100% - 18px);opacity:1}}
+@keyframes hold{50%{box-shadow:0 0 0 7px var(--glow)}}
+.more{padding:12px 18px;border-top:1px solid var(--line)}
+.empty{padding:26px 18px;color:var(--mute);text-align:left}
+
+.rail{display:grid;gap:26px;min-width:0}
+.ask{background:var(--panel);border:2px solid var(--copper);border-radius:14px;padding:14px;margin-top:10px}
+.ask p{overflow-wrap:anywhere}
+.ask dl{margin:10px 0 12px;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;max-height:220px;overflow:auto}
+.ask dt{color:var(--mute)}.ask dd{margin:0;overflow-wrap:anywhere}
+.ask .act{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#feed{list-style:none;margin:10px 0 0;padding:0;max-height:620px;overflow:auto}
+#feed li{display:grid;grid-template-columns:20px 1fr;gap:8px;padding:0 0 14px;position:relative}
+#feed li:not(:last-child)::before{content:"";position:absolute;left:7px;top:20px;bottom:2px;width:2px;background:var(--line)}
+#feed svg{margin-top:2px}
+#feed button{border:0;padding:0;text-align:left;font-weight:600;overflow-wrap:anywhere}
+#feed button:hover{text-decoration:underline}
+#feed div div{font-size:13px;overflow-wrap:anywhere}
+
+#login{max-width:380px;margin:14vh auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px}
+#login input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:7px;background:var(--well);margin:6px 0 8px}
+#login label{display:block;margin-top:18px}
+#login button{width:100%}
+#err{color:var(--cut);min-height:1.6em;font-size:13px}
+
+#drawer{position:fixed;inset:0 0 0 auto;z-index:2;width:min(720px,100%);background:var(--panel);border-left:2px solid var(--copper);transform:translateX(100%);visibility:hidden;transition:transform .22s ease-out,visibility .22s;display:flex;flex-direction:column}
+#drawer.open{transform:none;visibility:visible}
+#drawer .top{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+#d-title{font-size:17px;overflow-wrap:anywhere}
+#d-body{overflow:auto;padding:6px 20px 24px}
+.ev{padding:14px 0;border-bottom:1px solid var(--line)}
+.ev .h{display:flex;gap:4px 14px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+pre{margin:0;background:var(--well);border-radius:6px;padding:10px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
+summary{cursor:pointer;color:var(--mute);margin:6px 0}
+#toast{position:fixed;z-index:3;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:8px;max-width:90vw}
+@media (max-width:1080px){main{grid-template-columns:minmax(0,1fr)}.rail{display:contents}.sum{order:0}.rail section:first-child{order:1}.board{order:2}.rail section:last-child{order:3}main,header{padding-left:16px;padding-right:16px}.sum{gap:4px 26px}.sum b{font-size:24px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -65,50 +120,55 @@ svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5"/></symbol>
+  <symbol id="i-model" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.200 4-6 8-6s7.200 1.800 8 6"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
 </svg>
 
 <form id="login" hidden>
-  <h1 style="display:flex;gap:8px;align-items:center;margin:0 0 4px;font-size:18px"><svg><use href="#i-fuse"/></svg>AgentFuse</h1>
-  <label for="tok" class="mute">Admin token (AGENTFUSE_ADMIN_TOKEN)</label>
-  <input id="tok" type="password" autocomplete="current-password" required>
+  <h1 class="brand"><svg><use href="#i-fuse"/></svg>AgentFuse</h1>
+  <label for="tok">Admin token</label>
+  <input id="tok" type="password" autocomplete="current-password" required aria-describedby="hint err">
+  <p id="hint" class="mute">The value of AGENTFUSE_ADMIN_TOKEN on the running server.</p>
   <div id="err" role="alert"></div>
-  <button class="ok" type="submit">Open dashboard</button>
+  <button class="go" type="submit">Sign in</button>
 </form>
 
 <div id="app" hidden>
   <header>
-    <svg><use href="#i-fuse"/></svg><h1>AgentFuse</h1>
-    <span class="mute" id="updated"></span><span class="sp"></span>
+    <h1 class="brand"><svg><use href="#i-fuse"/></svg>AgentFuse</h1>
+    <span id="conn" class="tag mute"></span><span class="sp"></span>
+    <span id="chain"></span>
     <button id="logout" type="button"><svg><use href="#i-out"/></svg>Sign out</button>
   </header>
   <main>
-    <div class="kpis">
-      <div class="kpi"><div class="l"><svg><use href="#i-coin"/></svg>Spent</div><div class="v" id="k-spent">-</div></div>
-      <div class="kpi"><div class="l"><svg><use href="#i-shield"/></svg>Saved (estimate)</div><div class="v" id="k-saved">-</div></div>
-      <div class="kpi"><div class="l"><svg><use href="#i-stop"/></svg>Blocked calls</div><div class="v" id="k-blocked">-</div></div>
-      <div class="kpi"><div class="l"><svg><use href="#i-list"/></svg>Runs</div><div class="v" id="k-runs">-</div></div>
-      <div class="kpi"><div class="l"><svg><use href="#i-chain"/></svg>Receipt log</div><div class="v" id="k-chain">-</div></div>
-    </div>
-    <section>
-      <h2><svg><use href="#i-clock"/></svg>Waiting for approval <span class="chip" id="n-pending">0</span></h2>
-      <div id="pending"></div>
-    </section>
-    <section>
-      <h2><svg><use href="#i-list"/></svg>Runs</h2>
+    <div class="sum" id="sum"></div>
+    <section class="board" aria-labelledby="h-runs">
+      <div class="bar">
+        <h2 id="h-runs">Agent runs</h2><span class="sp"></span>
+        <div class="seg" id="seg" role="group" aria-label="Filter runs"></div>
+        <input id="find" type="search" placeholder="Find a run" aria-label="Find a run">
+      </div>
       <div class="wrap"><table>
-        <thead><tr><th>Run</th><th>Status</th><th class="num">Calls</th><th class="num">Spent</th><th class="num">Blocked</th><th class="num">Saved</th><th>Last activity</th></tr></thead>
+        <thead><tr><th scope="col">Agent run</th><th scope="col">Budget</th><th scope="col">Private data</th><th scope="col">Loop check</th><th scope="col">Model</th><th scope="col">Approval</th></tr></thead>
         <tbody id="runs"></tbody>
       </table></div>
+      <div class="more" id="more" hidden><button type="button" id="all"></button></div>
     </section>
+    <div class="rail">
+      <section aria-labelledby="h-ask"><h2 id="h-ask">Needs your approval</h2><div id="pending" aria-live="polite"></div></section>
+      <section aria-labelledby="h-feed"><h2 id="h-feed">Activity</h2><ol id="feed"></ol></section>
+    </div>
   </main>
 </div>
 
-<aside id="drawer" aria-label="Run receipt">
-  <div class="top"><strong id="d-title"></strong><span id="d-intact"></span><span style="flex:1"></span>
+<aside id="drawer" role="dialog" aria-labelledby="d-title">
+  <div class="top"><h2 id="d-title"></h2><span id="d-intact"></span><span style="flex:1"></span>
     <button type="button" id="d-close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
-  <div class="body" id="d-body"></div>
+  <div id="d-body"></div>
 </aside>
+<div id="toast" role="status" hidden></div>
 
 <script>
 "use strict";
@@ -131,11 +191,17 @@ function icon(name) {
   const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
   u.setAttribute("href", "#i-" + name); s.append(u); s.setAttribute("aria-hidden", "true"); return s;
 }
-const usd = v => "$" + (v < 1 ? v.toFixed(4) : v.toFixed(2));
-const when = ts => ts ? new Date(ts * 1000).toLocaleString() : "-";
-const status = r => r.killed
-  ? el("span", {class: "chip bad"}, icon("stop"), "stopped: " + r.killed)
-  : el("span", {class: "chip ok"}, icon("check"), "active");
+const usd = v => v > 0 && v < 0.0001 ? "<$0.0001" : "$" + (v > 0 && v < 1 ? v.toFixed(4) : v.toFixed(2));
+const when = ts => ts ? new Date(ts * 1000).toLocaleString() : "";
+function ago(ts) {
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  return s < 10 ? "just now" : s < 60 ? Math.floor(s) + "s ago" : s < 3600 ? Math.floor(s / 60) + "m ago"
+    : s < 86400 ? Math.floor(s / 3600) + "h ago" : new Date(ts * 1000).toLocaleDateString();
+}
+const tag = (cls, ic, text) => el("span", {class: "tag " + cls}, icon(ic), text);
+const words = k => k.toLowerCase().replaceAll("_", " ");
+let toastTimer;
+function toast(text) { $("toast").textContent = text; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, 4000); }
 
 async function api(path, opts = {}) {
   const r = await fetch(path, {...opts, headers: {...(opts.headers || {}), Authorization: "Bearer " + token}});
@@ -144,85 +210,179 @@ async function api(path, opts = {}) {
   return r.json();
 }
 
-async function refresh() {
-  try {
-    const [s, runs, pend] = await Promise.all([api("/agentfuse/stats"), api("/agentfuse/runs"), api("/agentfuse/approvals")]);
-    $("k-spent").textContent = usd(s.spent_usd);
-    $("k-saved").textContent = usd(s.saved_usd_estimate);
-    $("k-blocked").textContent = s.blocked_calls;
-    $("k-runs").textContent = s.runs;
-    $("k-chain").replaceChildren(s.chain_intact
-      ? el("span", {class: "chip ok"}, icon("check"), "intact")
-      : el("span", {class: "chip bad"}, icon("x"), "tampered"));
-    $("n-pending").textContent = pend.length;
-    $("pending").replaceChildren(...(pend.length ? pend.map(approvalRow) : [el("div", {class: "empty"}, "Nothing waiting.")]));
-    $("runs").replaceChildren(...(runs.length ? runs.map(runRow)
-      : [el("tr", {}, el("td", {colspan: 7, class: "empty"}, "No calls yet. Point your SDK base URL at this proxy."))]));
-    $("updated").textContent = "updated " + new Date().toLocaleTimeString();
-  } catch (e) { if (e.auth) return logout(e.message); $("updated").textContent = "offline, retrying"; }
+const PAGE = 12;
+const FILTERS = {all: "All", waiting: "Waiting", stopped: "Stopped"};
+let data = null, seen = null, filter = "all", showAll = false;
+const drawn = {};
+
+// Redraw a region only when its content changed, so polling never steals focus or restarts motion.
+function draw(id, key, build) {
+  key = JSON.stringify(key);
+  if (drawn[id] === key) return;
+  drawn[id] = key;
+  const box = $(id), focus = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  box.replaceChildren(...build());
+  if (focus) [...box.querySelectorAll("[data-key]")].find(n => n.dataset.key === focus)?.focus();
 }
 
-function runRow(r) {
-  const tr = el("tr", {class: "click", tabindex: 0},
-    el("td", {}, r.run), el("td", {}, status(r)), el("td", {class: "num"}, r.calls),
-    el("td", {class: "num"}, usd(r.spent_usd)), el("td", {class: "num"}, r.blocked_calls),
-    el("td", {class: "num"}, usd(r.saved_usd)), el("td", {class: "mute"}, when(r.last_ts)));
-  tr.onclick = () => openRun(r.run);
-  tr.onkeydown = e => { if (e.key === "Enter") openRun(r.run); };
+async function refresh() {
+  try {
+    const [stats, runs, pend, feed] = await Promise.all(["stats", "runs", "approvals", "events"].map(p => api("/agentfuse/" + p)));
+    data = {stats, runs, pend, feed};
+    $("conn").className = "tag good"; $("conn").replaceChildren(icon("check"), "Connected");
+    render();
+  } catch (e) {
+    if (e.auth) return logout(e.message);
+    $("conn").className = "tag bad"; $("conn").replaceChildren(icon("x"), "Connection lost, retrying");
+  }
+}
+
+function render() {
+  const {stats: s, runs, pend, feed} = data;
+  draw("sum", [s.spent_usd, s.saved_usd_estimate, s.blocked_calls, s.runs], () => [
+    [s.runs, s.runs === 1 ? "run" : "runs"], [usd(s.spent_usd), "spent"],
+    [s.blocked_calls, s.blocked_calls === 1 ? "call blocked" : "calls blocked"], [usd(s.saved_usd_estimate), "saved (estimate)"]]
+    .map(([v, l]) => el("div", {}, el("b", {}, v), el("span", {class: "mute"}, l))));
+  draw("chain", s.chain_intact, () => [s.chain_intact ? tag("good", "chain", "Receipts intact") : tag("bad", "x", "Receipts were tampered with")]);
+
+  const waiting = new Set(pend.map(p => p.run));
+  const is = {all: () => true, waiting: r => waiting.has(r.run), stopped: r => !!stoppedAt(r, waiting)};
+  draw("seg", [filter, Object.keys(FILTERS).map(f => runs.filter(is[f]).length)], () => Object.entries(FILTERS).map(([f, label]) => {
+    const b = el("button", {type: "button", "aria-pressed": f === filter, "data-key": f}, label + " " + runs.filter(is[f]).length);
+    b.onclick = () => { filter = f; render(); };
+    return b;
+  }));
+  const q = $("find").value.trim().toLowerCase();
+  const match = runs.filter(r => is[filter](r) && r.run.toLowerCase().includes(q));
+  const shown = showAll ? match : match.slice(0, PAGE);
+  // Ages are part of the key so "2m ago" stays honest.
+  draw("runs", [shown.map(r => [r, waiting.has(r.run), ago(r.last_ts)]), s.max_usd_per_run, filter, q], () => shown.length
+    ? shown.map(r => runRow(r, waiting, s.max_usd_per_run))
+    : [el("tr", {}, el("td", {colspan: 6, class: "empty"}, runs.length ? "No runs match this filter."
+        : "No calls yet. Set your SDK base URL to " + location.origin + "/v1 and send one."))]);
+  seen = new Map(runs.map(r => [r.run, r.last_seq]));
+  $("more").hidden = match.length <= PAGE;
+  $("all").textContent = showAll ? "Show fewer" : "Show all " + match.length + " runs";
+
+  draw("pending", pend, () => pend.length ? pend.map(approval) : [el("p", {class: "mute", style: "margin-top:8px"}, "Nothing is waiting. Calls to gated tools pause here until you decide.")]);
+  draw("feed", feed.map(e => [e.seq, ago(e.ts)]), () => feed.length ? feed.map(feedItem) : [el("li", {class: "mute", style: "display:block"}, "Calls and blocks appear here as they happen.")]);
+  document.title = pend.length ? "(" + pend.length + ") AgentFuse" : "AgentFuse";
+}
+
+// Which guard cut this run's wire, or "" if current still flows.
+const GATE_OF = {budget: "budget", sensitive_data: "mask", unscanned: "mask", loop: "loop"};
+function stoppedAt(r, waiting) {
+  if (r.killed) return GATE_OF[r.killed] || "budget";
+  if (waiting.has(r.run) || !r.last_block) return "";
+  return GATE_OF[r.last_block] || (r.last_block.startsWith("approval_") ? "approval" : "");
+}
+
+function runRow(r, waiting, cap) {
+  const stop = stoppedAt(r, waiting), held = waiting.has(r.run);
+  const fuse = el("span", {class: "node fuse"}, el("i", {style: "width:" + Math.min(100, 100 * r.spent_usd / cap) + "%"}));
+  if (stop === "budget") fuse.append(icon("x"));
+  const mask = r.redacted.map(words).join(", ");
+  const gates = [
+    ["budget", fuse, stop === "budget" ? usd(r.spent_usd) + ", over cap" : usd(r.spent_usd) + " of $" + cap],
+    ["mask", "shield", stop === "mask" ? "refused" : mask ? "masked " + mask : r.unscanned.length ? "not scanned: " + r.unscanned.join(", ") : r.model ? "none found" : ""],
+    ["loop", "loop", stop === "loop" ? "same call repeated" : "no loop"],
+    ["model", "model", r.model || ""],
+    ["approval", "hand", stop === "approval" ? words(r.last_block.slice(9)) : held ? "waiting for you" : "clear"],
+  ];
+  const at = gates.findIndex(g => g[0] === stop);
+  const name = el("button", {type: "button", "data-key": r.run, title: r.run}, r.run);
+  const tr = el("tr", {class: seen && seen.get(r.run) !== r.last_seq ? "live" : ""},
+    el("td", {class: "who"}, name, el("span", {class: "mute"}, r.calls + (r.calls === 1 ? " call, " : " calls, ") + (r.last_ts ? ago(r.last_ts) : "in progress"))),
+    gates.map(([id, ic, text], i) => {
+      const state = i === at ? "cut" : at >= 0 && i > at ? "dead" : id === "approval" ? (held ? "wait" : "end") : "";
+      const node = ic instanceof Node ? ic : el("span", {class: "node"}, icon(state === "cut" ? "x" : ic));
+      const caption = state === "dead" ? "" : text;
+      return el("td", {class: "g " + state, style: "--i:" + i}, node, el("div", {class: "cap", title: caption}, caption || "\u00a0"));
+    }));
+  tr.onclick = () => openRun(r.run, r.run);
   return tr;
 }
 
-function approvalRow(a) {
-  const decide = d => async ev => {
-    if (d === "deny" && !confirm("Deny this action? The agent will receive an error.")) return;
-    ev.currentTarget.disabled = true;
-    await fetch("/agentfuse/approve/" + encodeURIComponent(a.id),
-      {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: "decision=" + d});
-    refresh();
-  };
-  const ok = el("button", {class: "ok", type: "button"}, icon("check"), "Approve");
-  const no = el("button", {class: "bad", type: "button"}, icon("x"), "Deny");
-  ok.onclick = decide("approve"); no.onclick = decide("deny");
-  return el("div", {class: "appr"},
-    el("div", {}, el("div", {}, el("strong", {}, a.calls.map(c => c.tool).join(", "))),
-      el("div", {class: "mute"}, "run " + a.run), el("div", {class: "mute"}, "since " + when(a.ts))),
-    el("pre", {}, JSON.stringify(a.calls, null, 2)),
-    el("div", {style: "display:flex;gap:8px"}, ok, no));
+function feedItem(e) {
+  const blocked = e.kind === "blocked";
+  const [cls, ic] = blocked ? ["bad", "stop"] : e.status >= 400 ? ["bad", "x"] : e.redacted?.length ? ["hot", "shield"] : ["good", "check"];
+  const what = blocked ? "Blocked. " + e.message
+    : e.status >= 400 ? e.model + " returned an error (" + e.status + ")"
+    : [e.model + ", " + usd(e.usd || 0), e.tools.length ? "asked for " + e.tools.join(", ") : "", e.redacted?.length ? "masked " + e.redacted.map(words).join(", ") : ""].filter(Boolean).join(". ");
+  const b = el("button", {type: "button", "data-key": "e" + e.seq}, e.run);
+  b.onclick = () => openRun(e.run, "e" + e.seq);
+  return el("li", {}, el("span", {class: cls}, icon(ic)), el("div", {}, b, el("div", {}, what), el("div", {class: "mute", title: when(e.ts)}, ago(e.ts))));
 }
 
-async function openRun(run) {
-  $("d-title").textContent = run; $("d-intact").replaceChildren(); $("d-body").replaceChildren(el("div", {class: "mute"}, "Loading"));
-  $("drawer").classList.add("open");
+function approval(a) {
+  const names = a.calls.map(c => c.tool).join(", ");
+  const decide = (d, done) => async () => {
+    if (d === "deny" && !confirm("Deny " + names + "? The agent will receive an error.")) return;
+    ok.disabled = no.disabled = true;
+    try {
+      const r = await fetch("/agentfuse/approve/" + encodeURIComponent(a.id),
+        {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: "decision=" + d});
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      toast(done + " " + names);
+      refresh();
+    } catch (e) { ok.disabled = no.disabled = false; toast("Decision not saved (" + e.message + "). Try again."); }
+  };
+  const ok = el("button", {class: "go", type: "button", "data-key": "ok" + a.id}, icon("check"), "Approve");
+  const no = el("button", {class: "no", type: "button", "data-key": "no" + a.id}, icon("x"), "Deny");
+  ok.onclick = decide("approve", "Approved"); no.onclick = decide("deny", "Denied");
+  const args = c => c.args && typeof c.args === "object" ? Object.entries(c.args) : [["arguments", c.args]];
+  return el("div", {class: "ask"},
+    el("p", {}, el("strong", {}, a.run), " wants to run ", el("strong", {class: "hot"}, names)),
+    el("dl", {}, a.calls.flatMap(args).flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, typeof v === "string" ? v : JSON.stringify(v))])),
+    el("div", {class: "act"}, ok, no));
+}
+
+let opener = null;
+async function openRun(run, key) {
+  opener = key;
+  $("d-title").textContent = run; $("d-intact").replaceChildren(); $("d-body").replaceChildren(el("p", {class: "mute", style: "padding:14px 0"}, "Loading receipt"));
+  $("drawer").classList.add("open"); $("d-close").focus();
   try {
     const r = await api("/agentfuse/runs/" + encodeURIComponent(run) + "/receipt");
-    $("d-intact").replaceChildren(r.intact ? el("span", {class: "chip ok"}, icon("check"), "receipt intact")
-                                          : el("span", {class: "chip bad"}, icon("x"), "receipt tampered"));
-    $("d-body").replaceChildren(...r.events.slice().reverse().map(ev => {
-      const d = ev.detail, blocked = ev.kind === "blocked";
-      const head = el("div", {class: "h"},
-        blocked ? el("span", {class: "chip bad"}, icon("stop"), "blocked: " + d.reason)
-                : el("span", {class: "chip " + (d.decision === "allowed" ? "ok" : "warn")}, d.decision),
-        blocked ? null : el("span", {}, d.model), blocked ? null : el("span", {class: "mute"}, usd(d.usd || 0) + (d.usage_estimated ? " (estimated)" : "")),
-        d.redacted?.length ? el("span", {class: "chip"}, icon("shield"), "redacted " + d.redacted.join(", ")) : null,
-        el("span", {class: "mute"}, when(ev.ts)));
-      const body = blocked ? [el("div", {}, d.message)] : [
-        d.tool_calls?.length ? el("pre", {}, d.tool_calls.map(c => c.tool + " " + c.args).join("\n")) : null,
-        el("details", {}, el("summary", {}, "request (sanitized)"), el("pre", {}, JSON.stringify(d.request, null, 2))),
-        el("details", {}, el("summary", {}, "response"), el("pre", {}, d.response))];
-      return el("div", {class: "ev"}, head, body, el("div", {class: "mute", style: "font:11px ui-monospace,monospace;margin-top:6px"}, "#" + ev.seq + " " + ev.hash.slice(0, 16)));
-    }));
-  } catch (e) { if (e.auth) return logout(e.message); $("d-body").replaceChildren(el("div", {}, "Could not load: " + e.message)); }
+    if ($("d-title").textContent !== run) return;  // another run was opened meanwhile
+    $("d-intact").replaceChildren(r.intact ? tag("good", "chain", "Receipt intact") : tag("bad", "x", "Receipt was tampered with"));
+    $("d-body").replaceChildren(...(r.events.length ? r.events.slice().reverse().map(receiptEvent) : [el("p", {class: "mute", style: "padding:14px 0"}, "Nothing recorded yet. A call is written here once it finishes.")]));
+  } catch (e) { if (e.auth) return logout(e.message); $("d-body").replaceChildren(el("p", {style: "padding:14px 0"}, "Could not load this receipt: " + e.message)); }
+}
+function receiptEvent(ev) {
+  const d = ev.detail, blocked = ev.kind === "blocked";
+  const more = (label, text) => el("details", {}, el("summary", {}, label), el("pre", {}, text));
+  return el("div", {class: "ev"},
+    el("div", {class: "h"},
+      blocked ? tag("bad", "stop", "Blocked: " + words(d.reason))
+        : d.decision === "allowed" ? tag("good", "check", "Allowed") : tag("bad", "stop", words(d.decision)),
+      blocked ? null : el("span", {}, d.model),
+      blocked ? null : el("span", {}, usd(d.usd || 0) + (d.usage_estimated ? " (estimated)" : "")),
+      d.redacted?.length ? tag("hot", "shield", "Masked " + d.redacted.map(words).join(", ")) : null,
+      d.unscanned?.length ? tag("bad", "shield", "Not scanned: " + d.unscanned.join(", ")) : null,
+      el("span", {class: "mute"}, when(ev.ts))),
+    blocked ? el("p", {}, d.message) : [
+      d.tool_calls?.length ? el("pre", {}, d.tool_calls.map(c => c.tool + " " + c.args).join("\n")) : null,
+      more("Request, sanitized", JSON.stringify(d.request, null, 2)), more("Response, sanitized", d.response)],
+    el("div", {class: "mute", style: "font-size:12px;margin-top:6px"}, "Receipt " + ev.seq + ", hash " + ev.hash.slice(0, 16)));
+}
+function closeRun() {
+  if (!$("drawer").classList.contains("open")) return;
+  $("drawer").classList.remove("open");
+  [...document.querySelectorAll("[data-key]")].find(n => n.dataset.key === opener)?.focus();
 }
 
 function show(app) { $("app").hidden = !app; $("login").hidden = app; }
-function logout(msg) { clearInterval(timer); token = ""; store.set(""); show(false); $("err").textContent = msg || ""; }
+function logout(msg) { clearInterval(timer); token = ""; store.set(""); $("drawer").classList.remove("open"); $("tok").value = ""; show(false); $("err").textContent = msg || ""; }
 async function start() {
   show(true); await refresh(); clearInterval(timer); timer = setInterval(refresh, 4000);
 }
 $("login").onsubmit = e => { e.preventDefault(); token = $("tok").value.trim(); store.set(token); $("err").textContent = ""; start(); };
 $("logout").onclick = () => logout("");
-$("d-close").onclick = () => $("drawer").classList.remove("open");
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("drawer").classList.remove("open"); });
+$("d-close").onclick = closeRun;
+$("find").oninput = () => { if (data) render(); };
+$("all").onclick = () => { showAll = !showAll; render(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeRun(); });
 token ? start() : show(false);
 </script>
 </body>
