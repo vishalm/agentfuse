@@ -9,7 +9,7 @@
 
 ## Key facts
 - Install: docker run -p 8787:8787 ghcr.io/vishalm/agentfuse:latest
-- OpenAI base URL: http://localhost:8787/v1 ; Anthropic base URL: http://localhost:8787
+- OpenAI base URL: http://localhost:8787/v1 ; Azure OpenAI base URL: http://localhost:8787/openai/v1 ; Anthropic base URL: http://localhost:8787
 - Per-run budget via the X-AgentFuse-Run header; default cap 5 USD
 - Blocked calls return HTTP 403 with error.type "agentfuse_blocked" and code budget, loop, approval_denied, approval_expired, sensitive_data or unscanned
 - Detected: emails, phones, cards (Luhn), IBANs (mod-97), SSN, Emirates ID, Aadhaar, PAN, NINO, labelled names, addresses, passports, dates of birth and account numbers, IP and MAC addresses, passwords, private keys, vendor API keys, JWTs

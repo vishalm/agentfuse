@@ -1,15 +1,28 @@
+# Values come from .env. Only the variables listed here reach the container, so any other
+# keys you keep in .env stay out of it. Empty means the built-in default.
+x-env: &env
+  # Bootstrap value only. The proxy logs a loud warning until you replace it in .env.
+  AGENTFUSE_ADMIN_TOKEN: ${AGENTFUSE_ADMIN_TOKEN:-change-me-admin-token}
+  AGENTFUSE_GATED_TOOLS: ${AGENTFUSE_GATED_TOOLS:-}
+  AGENTFUSE_MAX_USD_PER_RUN: ${AGENTFUSE_MAX_USD_PER_RUN:-}
+  AGENTFUSE_LOOP_LIMIT: ${AGENTFUSE_LOOP_LIMIT:-}
+  AGENTFUSE_APPROVAL_TIMEOUT: ${AGENTFUSE_APPROVAL_TIMEOUT:-}
+  AGENTFUSE_WEBHOOK_URL: ${AGENTFUSE_WEBHOOK_URL:-}
+  AGENTFUSE_PUBLIC_URL: ${AGENTFUSE_PUBLIC_URL:-}
+  AGENTFUSE_OPENAI_URL: ${AGENTFUSE_OPENAI_URL:-}
+  AGENTFUSE_ANTHROPIC_URL: ${AGENTFUSE_ANTHROPIC_URL:-}
+  AGENTFUSE_SANITIZE: ${AGENTFUSE_SANITIZE:-}
+  AGENTFUSE_PATTERNS: ${AGENTFUSE_PATTERNS:-}
+  AGENTFUSE_ALLOW: ${AGENTFUSE_ALLOW:-}
+  AGENTFUSE_BLOCK_KINDS: ${AGENTFUSE_BLOCK_KINDS:-}
+  AGENTFUSE_BLOCK_UNSCANNED: ${AGENTFUSE_BLOCK_UNSCANNED:-}
+  AGENTFUSE_PRICES: ${AGENTFUSE_PRICES:-}
+
 services:
   agentfuse:
     build: { context: ., target: base }
     ports: ["${PORT:-8787}:8787"]
-    env_file: [{ path: .env, required: false }]
-    environment:
-      AGENTFUSE_MAX_USD_PER_RUN: ${AGENTFUSE_MAX_USD_PER_RUN:-5}
-      AGENTFUSE_LOOP_LIMIT: ${AGENTFUSE_LOOP_LIMIT:-3}
-      AGENTFUSE_GATED_TOOLS: ${AGENTFUSE_GATED_TOOLS:-}
-      AGENTFUSE_PUBLIC_URL: ${AGENTFUSE_PUBLIC_URL:-http://localhost:8787}
-      # Bootstrap value only. The proxy logs a loud warning until you replace it in .env.
-      AGENTFUSE_ADMIN_TOKEN: ${AGENTFUSE_ADMIN_TOKEN:-change-me-admin-token}
+    environment: *env
     volumes: ["agentfuse-data:/data"]
     restart: unless-stopped
 
@@ -17,9 +30,7 @@ services:
     profiles: [dev]
     build: { context: ., target: dev }
     ports: ["${PORT:-8787}:8787"]
-    env_file: [{ path: .env, required: false }]
-    environment:
-      AGENTFUSE_ADMIN_TOKEN: ${AGENTFUSE_ADMIN_TOKEN:-change-me-admin-token}
+    environment: *env
     volumes: ["./agentfuse.py:/app/agentfuse.py:ro", "./dashboard.html:/app/dashboard.html:ro", "agentfuse-data:/data"]
 
 volumes:
