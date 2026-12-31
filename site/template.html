@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<meta name="description" content="{{DESC}}">
+<link rel="canonical" href="{{URL}}">
+<link rel="alternate" type="text/markdown" href="{{URL}}index.md">
+<meta name="author" content="{{AUTHOR}}">
+<meta name="last-reviewed" content="{{REVIEWED}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{TITLE}}">
+<meta property="og:description" content="{{DESC}}">
+<meta property="og:url" content="{{URL}}">
+<meta property="og:image" content="{{URL}}brag-desktop.jpg">
+<meta property="og:video" content="{{URL}}brag-desktop.mp4">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238098f9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='8' width='18' height='8' rx='2'/%3E%3Cpath d='M7 12h3l2-3 2 6 2-3h1'/%3E%3C/svg%3E">
+<script type="application/ld+json">
+{{JSONLD}}
+</script>
+<style>
+:root{--bg:#0f1115;--card:#171a21;--ink:#e6e8ee;--mute:#9aa3b2;--line:#262b36;--accent:#8098f9;--ok:#3ccb7f;--bad:#f97066;--warn:#fdb022;--code:#0b0d12;--glow:rgba(128,152,249,.18)}
+@media (prefers-color-scheme:light){:root{--bg:#f7f7f5;--card:#fff;--ink:#16181d;--mute:#5b6372;--line:#e5e7eb;--accent:#3538cd;--ok:#14804a;--bad:#b42318;--warn:#b54708;--code:#0f1115;--glow:rgba(53,56,205,.10)}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:12px;height:60px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:750;color:var(--ink);text-decoration:none;font-size:18px}
+.brand .i{color:var(--accent);width:24px;height:24px}
+nav .sp{flex:1}
+nav a.lnk{color:var(--mute);text-decoration:none;font-size:15px}
+nav a.lnk:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:10px;font-weight:650;text-decoration:none;font-size:16px;border:1px solid var(--line);color:var(--ink);background:var(--card)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:focus-visible,.copy:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header.hero{padding:72px 0 40px;text-align:center;background:radial-gradient(60% 50% at 50% 0%,var(--glow),transparent 70%)}
+.kicker{display:inline-block;font-size:14px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:4px 14px;margin-bottom:22px}
+h1{font-size:clamp(34px,5.4vw,60px);line-height:1.08;letter-spacing:-.03em;margin:0 auto 20px;max-width:960px}
+.answer{font-size:clamp(17px,2vw,20px);color:var(--mute);max-width:760px;margin:0 auto 30px}
+.ctas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:44px}
+.video{max-width:1000px;margin:0 auto;border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.35);background:#0f1115}
+.video video{display:block;width:100%;height:auto}
+@media (max-width:700px){.video{max-width:380px}}
+section{padding:64px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(26px,3.4vw,36px);letter-spacing:-.02em;margin:0 0 10px}
+.lead{color:var(--mute);max-width:720px;margin:0 0 30px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card .i{width:28px;height:28px;color:var(--accent)}
+.card h3{margin:12px 0 6px;font-size:19px}
+.card p{margin:0;color:var(--mute);font-size:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+@media (max-width:860px){.two{grid-template-columns:1fr}}
+ol.steps{margin:0;padding-left:22px;color:var(--mute)}
+ol.steps li{margin:6px 0}
+.code{background:var(--code);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
+.code-h{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 6px 14px;font-size:13px;color:#9aa3b2;border-bottom:1px solid #262b36}
+.code pre{margin:0;padding:14px 16px;overflow-x:auto;color:#e6e8ee;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+.code .del{color:#f97066}.code .add{color:#3ccb7f}
+.copy{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid #30363d;color:#c9d1d9;border-radius:7px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.copy .i{width:14px;height:14px}
+.shot{border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.shot img{display:block;width:100%;height:auto}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:650}
+details p{color:var(--mute);margin:10px 0 0}
+footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--mute);font-size:14px}
+footer .wrap{display:flex;gap:18px;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+@media (max-width:560px){nav a.lnk{display:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="{{URL}}">{{ICON_FUSE}}AgentFuse</a><span class="sp"></span>
+  <a class="lnk" href="#demo">{{NAV_DEMO}}</a>
+  <a class="btn" href="{{REPO}}">{{ICON_STAR}}{{NAV_GITHUB}}</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <span class="kicker">{{KICKER}}</span>
+  <h1>{{HERO_TITLE}}</h1>
+  <p class="answer">{{HERO_ANSWER}}</p>
+  <div class="ctas">
+    <a class="btn pri" href="{{REPO}}">{{ICON_STAR}}{{CTA1}}</a>
+    <a class="btn" href="#demo">{{ICON_PLAY}}{{CTA2}}</a>
+  </div>
+  <div class="video">
+    <video id="vid" muted loop playsinline autoplay controls preload="metadata" poster="brag-desktop.jpg" aria-label="{{VIDEO_LABEL}}"
+      data-desktop="brag-desktop.mp4" data-mobile="brag-mobile.mp4" data-desktop-poster="brag-desktop.jpg" data-mobile-poster="brag-mobile.jpg">
+      <source src="brag-desktop.mp4" type="video/mp4">
+    </video>
+  </div>
+</div></header>
+
+<main>
+<section><div class="wrap">
+  <h2>{{GUARDS_TITLE}}</h2>
+  <div class="grid">{{GUARDS}}</div>
+</div></section>
+
+<section><div class="wrap two">
+  <div><h2>{{HOW_TITLE}}</h2><p class="lead">{{HOW_ANSWER}}</p><ol class="steps">{{STEPS}}</ol></div>
+  <div>{{DIFF}}</div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>{{DASH_TITLE}}</h2><p class="lead">{{DASH_ANSWER}}</p>
+  <div class="shot"><img src="demo-dashboard.gif" alt="{{DASH_ALT}}" loading="lazy" width="1000" height="650"></div>
+</div></section>
+
+<section id="demo"><div class="wrap two">
+  <div><h2>{{INSTALL_TITLE}}</h2>{{INSTALL}}</div>
+  <div><h2>{{FW_TITLE}}</h2>{{FW}}</div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>{{FAQ_TITLE}}</h2>{{FAQ}}
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span>{{F_REVIEWED}}: <time datetime="{{REVIEWED}}">{{REVIEWED}}</time></span>
+  <span>{{F_BY}} <a href="https://github.com/vishalm">{{AUTHOR}}</a></span>
+  <a href="{{REPO}}/blob/main/LICENSE">{{F_LICENSE}}</a>
+  <a href="index.md">{{F_MD}}</a>
+  <a href="llms.txt">{{F_LLMS}}</a>
+  <a href="{{REPO}}/blob/main/SECURITY.md">{{F_SEC}}</a>
+</div></footer>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+// Portrait screens get the 9:16 cut; everyone else keeps the 16:9 default.
+(function () {
+  var v = document.getElementById("vid");
+  if (window.matchMedia("(max-width: 700px) and (orientation: portrait)").matches) {
+    v.poster = v.dataset.mobilePoster;
+    v.querySelector("source").src = v.dataset.mobile;
+    v.load();
+  }
+  var toast = document.getElementById("toast"), t;
+  document.querySelectorAll(".copy").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var done = function () { toast.textContent = "{{COPIED}}"; toast.classList.add("on"); clearTimeout(t); t = setTimeout(function () { toast.classList.remove("on"); }, 1400); };
+      if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.code).then(done, done); else done();
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -20,6 +20,8 @@ jobs:
       - run: python -m unittest -v
       - name: Demo scripts compile
         run: python -m py_compile demo/agent.py demo/fake_llm.py
+      - name: Website builds
+        run: python site/build.py
   container:
     runs-on: ubuntu-latest
     steps:

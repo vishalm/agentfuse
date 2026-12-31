@@ -12,6 +12,10 @@ One base URL change. One Python file. Zero dependencies.
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](agentfuse.py)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io%2Fvishalm%2Fagentfuse-2496ED.svg)](https://github.com/vishalm/agentfuse/pkgs/container/agentfuse)
 
+[Website](https://vishalm.github.io/agentfuse/) · [25-second video (16:9)](docs/brag-desktop.mp4) · [Vertical video (9:16)](docs/brag-mobile.mp4)
+
+[![Watch AgentFuse in 25 seconds](docs/brag-desktop.jpg)](https://vishalm.github.io/agentfuse/)
+
 ![AgentFuse demo: PII masked, budget and loop runs stopped, refund held for a human](docs/demo-terminal.gif)
 
 </div>
@@ -259,6 +263,7 @@ Want one of these sooner? [Open an issue](https://github.com/vishalm/agentfuse/i
 ## Development
 
 ```bash
+python site/build.py               # website into site/dist (copy lives in site/content.en.json)
 python -m unittest -v              # 38 end-to-end tests against a fake upstream, no network
 docker compose --profile dev up    # source bind-mounted; restart the container to pick up edits
 ```
