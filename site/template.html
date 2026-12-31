@@ -44,6 +44,10 @@ header.hero{padding:72px 0 40px;text-align:center;background:radial-gradient(60%
 .kicker{display:inline-block;font-size:14px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:4px 14px;margin-bottom:22px}
 h1{font-size:clamp(34px,5.4vw,60px);line-height:1.08;letter-spacing:-.03em;margin:0 auto 20px;max-width:960px}
 .answer{font-size:clamp(17px,2vw,20px);color:var(--mute);max-width:760px;margin:0 auto 30px}
+.below{margin:20px 0 14px!important}
+button.btn{font-family:inherit;cursor:pointer}
+.tr{max-width:70ch;margin:0 auto;text-align:left}
+.tr summary{cursor:pointer;text-align:center}
 .ctas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:44px}
 .video{max-width:1000px;margin:0 auto;border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.35);background:#0f1115}
 .video video{display:block;width:100%;height:auto}
@@ -100,6 +104,8 @@ footer .wrap{display:flex;gap:18px;flex-wrap:wrap}
       <source src="brag-desktop.mp4" type="video/mp4">
     </video>
   </div>
+  <div class="ctas below"><button class="btn" id="sound" type="button">{{ICON_PLAY}}{{SOUND}}</button></div>
+  <details class="tr"><summary>{{TR_TITLE}}</summary><p>{{TRANSCRIPT}}</p></details>
 </div></header>
 
 <main>
@@ -142,6 +148,7 @@ footer .wrap{display:flex;gap:18px;flex-wrap:wrap}
 // Portrait screens get the 9:16 cut; everyone else keeps the 16:9 default.
 (function () {
   var v = document.getElementById("vid");
+  document.getElementById("sound").addEventListener("click", function () { v.muted = false; v.loop = false; v.currentTime = 0; v.play(); });
   if (window.matchMedia("(max-width: 700px) and (orientation: portrait)").matches) {
     v.poster = v.dataset.mobilePoster;
     v.querySelector("source").src = v.dataset.mobile;

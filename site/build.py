@@ -70,9 +70,9 @@ def jsonld() -> str:
          "license": "https://opensource.org/licenses/MIT", "codeRepository": C["repo_url"], "url": URL,
          "author": {"@id": URL + "#author"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
          "dateModified": C["last_reviewed"]},
-        {"@type": "VideoObject", "@id": URL + "#video", "name": "AgentFuse in 25 seconds",
+        {"@type": "VideoObject", "@id": URL + "#video", "name": C["video_name"], "transcript": C["video_transcript"],
          "description": C["video_label"], "thumbnailUrl": URL + "brag-desktop.jpg",
-         "contentUrl": URL + "brag-desktop.mp4", "uploadDate": C["last_reviewed"], "duration": "PT25S"},
+         "contentUrl": URL + "brag-desktop.mp4", "uploadDate": C["last_reviewed"], "duration": "PT1M7S"},
         {"@type": "FAQPage", "@id": URL + "#faq", "mainEntity": [
             {"@type": "Question", "name": f["q"], "acceptedAnswer": {"@type": "Answer", "text": f["a"]}}
             for f in C["faq"]]},
@@ -101,7 +101,8 @@ def page() -> str:
         "FW_TITLE": e(C["frameworks_title"]), "FW": fw, "FAQ_TITLE": e(C["faq_title"]), "FAQ": faq,
         "F_REVIEWED": e(C["footer_reviewed"]), "F_BY": e(C["footer_by"]), "F_LICENSE": e(C["footer_license"]),
         "F_MD": e(C["footer_markdown"]), "F_LLMS": e(C["footer_llms"]), "F_SEC": e(C["footer_security"]),
-        "COPIED": e(C["copied_label"]),
+        "COPIED": e(C["copied_label"]), "SOUND": e(C["video_sound"]),
+        "TR_TITLE": e(C["video_transcript_title"]), "TRANSCRIPT": e(C["video_transcript"]),
     }
     for k, v in values.items():
         tpl = tpl.replace("{{" + k + "}}", v)
@@ -115,6 +116,7 @@ def markdown() -> str:
            f"## {C['guards_title']}\n"] + [f"- **{g['title']}**: {g['body']}" for g in C["guards"]]
     out += [f"\n## {C['how_title']}\n\n{C['how_answer']}\n", "```diff\n" + DIFF + "\n```\n"]
     out += [f"{i}. {s}" for i, s in enumerate(C["how_steps"], 1)]
+    out += [f"\n## {C['video_transcript_title']}\n\n{C['video_transcript']}\n"]
     out += [f"\n## {C['install_title']}\n"] + [f"{C[k]}:\n\n```bash\n{v}\n```\n" for k, v in INSTALL.items()]
     out += [f"## {C['frameworks_title']}\n"] + [f"{n}:\n\n```\n{c}\n```\n" for n, c in FRAMEWORKS]
     out += [f"## {C['faq_title']}\n"] + [f"### {f['q']}\n\n{f['a']}\n" for f in C["faq"]]

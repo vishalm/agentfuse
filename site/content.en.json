@@ -16,7 +16,11 @@
   "cta_secondary": "Run the 30-second demo",
   "copy_label": "Copy",
   "copied_label": "Copied",
-  "video_label": "AgentFuse launch video: a looping agent, leaked card number and unapproved refund, each stopped by AgentFuse",
+  "video_name": "AgentFuse in one minute",
+  "video_label": "Narrated AgentFuse film: why agents need a fuse, how the proxy sits between an agent and the model, and the dashboard that shows spend, savings and protected data",
+  "video_sound": "Play with sound",
+  "video_transcript_title": "Video transcript",
+  "video_transcript": "It's seven minutes past three in the morning. Your agent has just made the same call, for the four-thousandth time. It could just as easily paste a customer's card number into a prompt. Or send a refund that nobody agreed to. That's why AgentFuse exists. So agents can do real work, without betting the business on them. It's a small proxy that sits in the middle. Your agent talks to AgentFuse, and AgentFuse talks to the model. You change one line, and every call goes through it. On the way out, private details become placeholders. The model works with those, and on the way back, the real values return. If a run goes over budget, or starts going in circles, the fuse blows. Everything else carries on. And when an action really matters, it waits for a person to decide. Then one page shows what you spent, what you avoided, and what was protected. With a receipt for every call. AgentFuse. One file, open source, on your own machine. Put a fuse in your agent.",
   "guards_title": "Four guards, one base URL",
   "guards": [
     {"icon": "shield", "title": "PII sanitizer", "body": "Emails, phones, cards, IBANs, national IDs, labelled names and addresses, passwords, private keys and API keys become placeholders like [EMAIL_1] before the request leaves. The real values come back in the reply, streams included."},
