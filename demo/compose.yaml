@@ -1,0 +1,28 @@
+# Zero-key demo: docker compose -f demo/compose.yaml run --rm agent
+# Then open http://localhost:8787/agentfuse/dashboard (token: demo)
+services:
+  fake-llm:
+    image: python:3.13-slim
+    command: ["python", "/demo/fake_llm.py"]
+    volumes: ["./:/demo:ro"]
+    ports: ["9911:9911"]
+
+  agentfuse:
+    build: ..
+    ports: ["8787:8787"]
+    environment:
+      AGENTFUSE_OPENAI_URL: http://fake-llm:9911
+      AGENTFUSE_GATED_TOOLS: issue_refund
+      AGENTFUSE_ADMIN_TOKEN: demo
+      AGENTFUSE_APPROVAL_TIMEOUT: "120"
+    depends_on: [fake-llm]
+
+  agent:
+    image: python:3.13-slim
+    command: ["python", "-u", "/demo/agent.py"]
+    volumes: ["./:/demo:ro"]
+    environment:
+      AGENTFUSE: http://agentfuse:8787
+      FAKE_LLM: http://fake-llm:9911
+    depends_on:
+      agentfuse: { condition: service_healthy }

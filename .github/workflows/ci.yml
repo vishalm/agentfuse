@@ -18,6 +18,8 @@ jobs:
       - name: No em or en dashes
         run: "! grep -rnP '[\\x{2013}\\x{2014}]' --exclude-dir=.git ."
       - run: python -m unittest -v
+      - name: Demo scripts compile
+        run: python -m py_compile demo/agent.py demo/fake_llm.py
   container:
     runs-on: ubuntu-latest
     steps:
@@ -32,3 +34,5 @@ jobs:
           done
           docker logs af; exit 1
       - run: curl -fsS localhost:8787/health
+      - name: Compose files are valid
+        run: docker compose config -q && docker compose -f demo/compose.yaml config -q
