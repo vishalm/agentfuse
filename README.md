@@ -138,6 +138,18 @@ const openai = createOpenAI({ baseURL: "http://localhost:8787/v1",
 </details>
 
 <details>
+<summary><b>Azure OpenAI</b></summary>
+
+Set `AGENTFUSE_OPENAI_URL=https://<resource>.openai.azure.com`, then:
+
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://localhost:8787/openai/v1", api_key=AZURE_OPENAI_API_KEY)
+```
+The older `/openai/deployments/<name>/...` paths work too (`AzureOpenAI(azure_endpoint="http://localhost:8787", ...)`). Calls are priced by deployment name. If yours is not a model name, add it to `AGENTFUSE_PRICES`, or it is priced high.
+</details>
+
+<details>
 <summary><b>Any OpenAI-compatible tool</b></summary>
 
 ```bash
@@ -246,11 +258,12 @@ Every setting is optional. See [`.env.example`](.env.example).
 
 ## Dashboard and admin API
 
-The dashboard lives at `/agentfuse/dashboard`. Sign in with `AGENTFUSE_ADMIN_TOKEN`. It shows spend, estimated savings, blocked calls, receipt integrity, every run, pending approvals with Approve and Deny buttons, and each run's receipt.
+The dashboard lives at `/agentfuse/dashboard`. Sign in with `AGENTFUSE_ADMIN_TOKEN`. Every agent run is drawn as a wire through the guards, in the order they act: budget, private data, loop check, model, approval. If a guard stops the run, the wire is cut there. Beside it are the tool calls waiting for your decision and a live activity feed. Click a run for its full receipt.
 
 ```bash
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/stats
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/runs
+curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/events
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/approvals
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/runs/<run>/receipt
 ```
@@ -272,7 +285,7 @@ Yes. Streams are passed through live and metered. A stream that might call a gat
 Only the sanitized request to the provider you already use, plus the approval webhook if you set one (run id, tool names and link only). There is no telemetry.
 
 **Which providers are supported?**
-OpenAI (Chat Completions and Responses), Anthropic (Messages), and any OpenAI-compatible server. Bedrock and Gemini native APIs are on the roadmap.
+OpenAI and Azure OpenAI (Chat Completions and Responses), Anthropic (Messages), and any OpenAI-compatible server. Bedrock and Gemini native APIs are on the roadmap.
 
 **Is this a replacement for an LLM gateway?**
 No. It does not do routing, caching or fallbacks. It does one job, guarding agent runs, and can sit in front of a gateway.
@@ -303,6 +316,7 @@ Want one of these sooner? [Open an issue](https://github.com/vishalm/agentfuse/i
 ```bash
 python site/build.py               # website into site/dist (copy lives in site/content.en.json)
 python -m unittest -v              # proxy tests and sanitizer evals against a fake upstream, no network
+python live_eval.py                # 8 checks against a real model, well under one US cent; run before a release
 docker compose --profile dev up    # source bind-mounted; restart the container to pick up edits
 ```
 

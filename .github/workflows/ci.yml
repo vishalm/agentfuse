@@ -19,7 +19,7 @@ jobs:
         run: "! grep -rnP '[\\x{2013}\\x{2014}]' --exclude-dir=.git ."
       - run: python -m unittest -v
       - name: Demo scripts compile
-        run: python -m py_compile demo/agent.py demo/fake_llm.py
+        run: python -m py_compile demo/agent.py demo/fake_llm.py live_eval.py
       - name: Website builds
         run: python site/build.py
   container:
