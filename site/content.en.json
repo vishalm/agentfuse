@@ -24,7 +24,7 @@
     {"icon": "loop", "title": "Loop kill-switch", "body": "The same tool called with the same arguments three times in one conversation stops the run. Argument order does not fool it."},
     {"icon": "hand", "title": "Human approval gate", "body": "Calls to tools you tag, like issue_refund or send_email, wait for a person to click Approve in the dashboard or a Slack or Teams link. No answer means deny."},
     {"icon": "chain", "title": "Tamper-evident receipts", "body": "Every call, with PII already removed, is written to a SHA-256 hash chain. Edit or delete a row and the receipt shows it."},
-    {"icon": "bolt", "title": "About 3 ms overhead", "body": "Measured per call on a laptop, including the receipt write. One file, standard library only, nothing to audit but itself."}
+    {"icon": "bolt", "title": "Milliseconds of overhead", "body": "About 3 ms per call plus 0.5 ms per KB of prompt, measured on a laptop. One file, standard library only, nothing to audit but itself."}
   ],
   "how_title": "How it works",
   "how_answer": "Point your SDK at AgentFuse instead of the provider. Your API key passes through untouched and is never stored.",
