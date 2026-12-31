@@ -12,9 +12,9 @@ One base URL change. One Python file. Zero dependencies.
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](agentfuse.py)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io%2Fvishalm%2Fagentfuse-2496ED.svg)](https://github.com/vishalm/agentfuse/pkgs/container/agentfuse)
 
-[Website](https://vishalm.github.io/agentfuse/) · [25-second video (16:9)](docs/brag-desktop.mp4) · [Vertical video (9:16)](docs/brag-mobile.mp4)
+[Website](https://vishalm.github.io/agentfuse/) · [One-minute film with narration (16:9)](docs/brag-desktop.mp4) · [Vertical video (9:16)](docs/brag-mobile.mp4)
 
-[![Watch AgentFuse in 25 seconds](docs/brag-desktop.jpg)](https://vishalm.github.io/agentfuse/)
+[![Watch AgentFuse in one minute](docs/brag-desktop.jpg)](https://vishalm.github.io/agentfuse/)
 
 ![AgentFuse demo: PII masked, budget and loop runs stopped, refund held for a human](docs/demo-terminal.gif)
 
