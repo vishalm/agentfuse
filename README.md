@@ -258,12 +258,23 @@ Every setting is optional. See [`.env.example`](.env.example).
 
 ## Dashboard and admin API
 
-The dashboard lives at `/agentfuse/dashboard`. Sign in with `AGENTFUSE_ADMIN_TOKEN`. Every agent run is drawn as a wire through the guards, in the order they act: budget, private data, loop check, model, approval. If a guard stops the run, the wire is cut there. Beside it are the tool calls waiting for your decision and a live activity feed. Click a run for its full receipt.
+The dashboard lives at `/agentfuse/dashboard`. Sign in with `AGENTFUSE_ADMIN_TOKEN`. Pick a period (24 hours, 7 days, 30 days or all time) and the top of the page answers five questions:
+
+| Figure | What it means |
+|---|---|
+| **AI spend** | What the calls cost, per run, and against the period before |
+| **Spend avoided** | An estimate: requests stopped before they reached the provider, at that run's average cost |
+| **Private data removed** | Requests that had personal data or credentials masked, and any with content that could not be scanned |
+| **Stopped by AgentFuse** | Requests refused, with the reasons: over budget, looping, denied, timed out |
+| **Decided by people** | Gated actions approved, denied or timed out, and how long an answer usually takes |
+
+Below that, every agent run is drawn as a wire through the guards, in the order they act: budget, private data, loop check, model, approval. If a guard stops the run, the wire is cut there. Beside it are the tool calls waiting for your decision and a live activity feed. Click a run for its full receipt.
 
 ```bash
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/stats
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/runs
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/events
+curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" "localhost:8787/agentfuse/kpis?days=7"
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/approvals
 curl -H "Authorization: Bearer $AGENTFUSE_ADMIN_TOKEN" localhost:8787/agentfuse/runs/<run>/receipt
 ```
